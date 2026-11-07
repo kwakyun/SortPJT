@@ -1,0 +1,19 @@
+# 수업 강의자료 (공개 저장소에 올리지 않음)
+docs/[0-9][0-9] - *.pdf
+docs/프로젝트 설계 소개자료.pdf
+
+# Office 임시 잠금 파일
+~$*
+**/~$*
+
+# OS / 에디터
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+
+# Arduino 빌드 산출물
+build/
+*.hex
+*.elf
+docs/프로젝트 설계 발표자료 템플릿.pptx
