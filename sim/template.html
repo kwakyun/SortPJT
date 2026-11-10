@@ -1,0 +1,1052 @@
+<title>SORT 시뮬레이터</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: 작업대 위의 장치(왼쪽)와 계측 패널(오른쪽). 탭 4개(시뮬레이터·회로도·코드·시험표) */
+:root{
+  --bg:#E9EDF2; --panel:#FFFFFF; --panel-2:#F4F6F9; --ink:#17202B; --muted:#5B6878; --line:#D3DAE3;
+  --accent:#2448C8; --accent-soft:#E3E9FB; --ok:#178A4C; --ng:#C8322A; --warn:#B86E00;
+  --housing:#FAFBFC; --housing-edge:#C9D1DB;
+  --lcd-bg:#9DC23A; --lcd-ink:#1E2A0B; --lcd-off:rgba(30,42,11,.10);
+  --seg-on:#FF3B2F; --seg-off:rgba(255,59,47,.10); --seg-bg:#1B1B1F;
+  --w-sig:#2448C8; --w-5v:#D0352B; --w-33:#E08A00; --w-gnd:#4A5563; --w-ext:#8A3FC4; --w-uart:#0E8C8C;
+  --f-display:"Space Grotesk","IBM Plex Sans KR",system-ui,sans-serif;
+  --f-body:"IBM Plex Sans KR",system-ui,-apple-system,"Malgun Gothic",sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11161D; --panel:#19212B; --panel-2:#202A36; --ink:#E6EBF2; --muted:#93A1B3; --line:#2E3A48;
+  --accent:#86A2FF; --accent-soft:#25325A; --ok:#4CC587; --ng:#FF6E64; --warn:#F0A63A;
+  --housing:#222B36; --housing-edge:#3A4757;
+  --w-sig:#86A2FF; --w-5v:#FF6E64; --w-33:#F0A63A; --w-gnd:#9AA6B5; --w-ext:#C08BF0; --w-uart:#44C7C7;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11161D; --panel:#19212B; --panel-2:#202A36; --ink:#E6EBF2; --muted:#93A1B3; --line:#2E3A48;
+  --accent:#86A2FF; --accent-soft:#25325A; --ok:#4CC587; --ng:#FF6E64; --warn:#F0A63A;
+  --housing:#222B36; --housing-edge:#3A4757;
+  --w-sig:#86A2FF; --w-5v:#FF6E64; --w-33:#F0A63A; --w-gnd:#9AA6B5; --w-ext:#C08BF0; --w-uart:#44C7C7;
+  color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.55;margin:0}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:20px 48px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0}
+h1{font-size:26px;letter-spacing:-.01em}
+h2{font-size:18px}
+h3{font-size:14px}
+.eyebrow{font-family:var(--f-mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.muted{color:var(--muted)}
+code,.mono{font-family:var(--f-mono);font-size:12.5px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between;margin-bottom:16px}
+header.top .sub{color:var(--muted);margin-top:4px;max-width:62ch}
+nav.tabs{display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:4px;flex-wrap:wrap}
+nav.tabs a{padding:7px 14px;border-radius:7px;text-decoration:none;color:var(--muted);font-weight:500}
+nav.tabs a[aria-current="page"]{background:var(--accent);color:var(--panel)}
+section.view[hidden]{display:none}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.grid-sim{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:980px){.grid-sim{grid-template-columns:minmax(0,1fr)}}
+.stack{display:flex;flex-direction:column;gap:16px;min-width:0}
+
+/* ---------- 장치 ---------- */
+.housing{background:var(--housing);border:2px solid var(--housing-edge);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:16px}
+.toppanel{display:flex;flex-wrap:wrap;gap:16px;align-items:center;justify-content:space-between}
+.lcd{background:var(--lcd-bg);border-radius:6px;padding:10px 12px;box-shadow:inset 0 0 0 3px rgba(0,0,0,.18);display:inline-block;max-width:100%;overflow:hidden}
+.lcd-row{display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
+.lcd-row+.lcd-row{margin-top:3px}
+.lcd-c{width:15px;height:22px;background:var(--lcd-off);color:var(--lcd-ink);font-family:var(--f-mono);font-weight:600;font-size:15px;line-height:22px;text-align:center}
+@media (max-width:440px){.lcd-c{width:12px;font-size:12px}}
+.seg-box{background:var(--seg-bg);border-radius:6px;padding:6px 8px}
+.seg-box svg{display:block}
+.rgb{width:30px;height:30px;border-radius:50%;border:2px solid var(--housing-edge);background:var(--panel-2);transition:background .08s}
+.rgb-wrap{display:flex;flex-direction:column;align-items:center;gap:4px}
+.speaker{font-size:12.5px;color:var(--muted);min-height:2.6em;flex:1 1 220px;min-width:0}
+.speaker b{color:var(--ink);font-weight:500}
+.ctrl-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hwbtn{border:1px solid var(--housing-edge);background:var(--panel);border-radius:999px;padding:7px 14px;font-weight:600;box-shadow:0 2px 0 var(--housing-edge);transition:transform .05s}
+.hwbtn:active{transform:translateY(2px);box-shadow:none}
+.hwbtn small{font-family:var(--f-mono);font-weight:400;color:var(--muted);margin-left:6px;font-size:11px}
+.bins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.bin{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.bin-box{position:relative;width:100%;max-width:120px;aspect-ratio:1/1.05;border:2px solid var(--housing-edge);border-top:none;border-radius:0 0 8px 8px;background:var(--panel-2);margin-top:26px}
+.lid{position:absolute;left:-2px;right:-2px;top:-6px;height:8px;background:var(--accent);border-radius:3px;transform-origin:0 50%;transition:transform .12s linear}
+.bin-name{font-size:12.5px;font-weight:600;text-align:center}
+.led{width:12px;height:12px;border-radius:50%;background:var(--panel-2);border:1px solid var(--housing-edge)}
+.led.on{background:var(--warn);box-shadow:0 0 8px var(--warn)}
+.extra-bins{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.extra-bins .hwbtn{border-radius:8px;padding:8px 4px;font-size:13px}
+.rfid-zone{border:1.5px dashed var(--housing-edge);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--muted);display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+
+/* ---------- 입력·상태 ---------- */
+.state-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{font-family:var(--f-mono);font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent)}
+.chip.warn{background:transparent;border:1px solid var(--ng);color:var(--ng)}
+.fsm{display:flex;flex-wrap:wrap;gap:4px;margin-top:10px}
+.fsm span{font-family:var(--f-mono);font-size:10.5px;padding:2px 6px;border-radius:4px;color:var(--muted);border:1px solid var(--line)}
+.fsm span.cur{background:var(--accent);color:var(--panel);border-color:var(--accent)}
+.field{display:flex;flex-direction:column;gap:8px}
+.field+.field{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.field-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap}
+.tags{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.tag{border:1px solid var(--line);background:var(--panel-2);border-radius:8px;padding:6px 8px;text-align:left;font-size:12.5px;line-height:1.3}
+.tag:hover{border-color:var(--accent)}
+.tag .id{font-family:var(--f-mono);font-size:10.5px;color:var(--muted);display:block}
+.tag.user{border-style:dashed}
+.tag.admin{border-color:var(--warn)}
+.sw{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:var(--panel-2)}
+.sw[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+.small-btn{border:1px solid var(--line);background:var(--panel-2);border-radius:7px;padding:5px 9px;font-size:12.5px}
+.small-btn:hover{border-color:var(--accent)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.weight{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-weight:600}
+.hint{font-size:12.5px;color:var(--muted)}
+.log{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;height:230px;overflow:auto;padding:8px 10px;font-family:var(--f-mono);font-size:11.5px;line-height:1.55}
+.log div{white-space:pre-wrap;word-break:break-word}
+.log .t{color:var(--muted)}
+.log .ab{color:var(--w-uart)}
+.log .ba{color:var(--w-ext)}
+.log .err{color:var(--ng);font-weight:600}
+.log .st{color:var(--accent);font-weight:600}
+.log .vo{color:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:5px 6px;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:11.5px}
+td.num{font-family:var(--f-mono);font-variant-numeric:tabular-nums;text-align:right}
+.scroll-x{overflow-x:auto}
+.wrongs{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:4px;font-size:11.5px}
+.wrongs div{display:flex;justify-content:space-between;gap:6px;background:var(--panel-2);border-radius:5px;padding:2px 6px}
+.wrongs b{font-family:var(--f-mono)}
+
+/* ---------- 회로도 ---------- */
+.circuit-svg{min-width:760px}
+.circuit-svg text{font-family:var(--f-mono);font-size:11px;fill:var(--ink)}
+.circuit-svg .bd{fill:var(--panel-2);stroke:var(--accent);stroke-width:2}
+.circuit-svg .bd-title{font-family:var(--f-display);font-size:14px;font-weight:700;fill:var(--accent)}
+.circuit-svg .cp{fill:var(--panel);stroke:var(--ink);stroke-width:1.2}
+.circuit-svg .cp.dash{stroke-dasharray:5 4}
+.circuit-svg .cp.warnbox{stroke:var(--w-33);stroke-width:2}
+.circuit-svg .cp-name{font-family:var(--f-body);font-size:12.5px;font-weight:700}
+.circuit-svg .cp-sub{font-family:var(--f-body);font-size:10.5px;fill:var(--muted)}
+.circuit-svg .pinlbl{font-size:10.5px}
+.circuit-svg .bpin{font-weight:600}
+.circuit-svg .note{font-size:9.5px;fill:var(--muted)}
+.circuit-svg .w{stroke-width:2;fill:none}
+.circuit-svg .w.sig{stroke:var(--w-sig)} .circuit-svg .w.v5{stroke:var(--w-5v)} .circuit-svg .w.v33{stroke:var(--w-33)}
+.circuit-svg .w.gnd{stroke:var(--w-gnd)} .circuit-svg .w.ext{stroke:var(--w-ext)} .circuit-svg .w.uart{stroke:var(--w-uart)}
+.circuit-svg .dot{stroke:none}
+.circuit-svg .comp{cursor:pointer;transition:opacity .12s}
+.circuit-svg.focus .comp{opacity:.22}
+.circuit-svg.focus .comp.hl{opacity:1}
+.circuit-svg .comp.hl .w{stroke-width:3.2}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:22px;height:3px;border-radius:2px}
+.callouts{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}
+.callout{border-left:3px solid var(--warn);background:var(--panel-2);padding:8px 12px;border-radius:0 8px 8px 0;font-size:13px}
+.callout b{display:block;margin-bottom:2px}
+
+/* ---------- 코드 ---------- */
+.code-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.code-tabs .sw{font-family:var(--f-mono);font-size:12.5px}
+pre.code{margin:0;background:var(--panel-2);border:1px solid var(--line);border-radius:10px;padding:14px 0;max-height:70vh;overflow:auto;font-family:var(--f-mono);font-size:12.5px;line-height:1.6;tab-size:2}
+pre.code .ln{display:block;padding:0 16px 0 0;white-space:pre}
+pre.code .ln::before{content:attr(data-n);display:inline-block;width:4.2em;padding-right:1em;text-align:right;color:var(--muted);opacity:.6;user-select:none}
+.tk-c{color:var(--muted);font-style:italic}.tk-s{color:var(--ok)}.tk-k{color:var(--accent);font-weight:600}.tk-p{color:var(--w-ext)}.tk-n{color:var(--warn)}
+.libs{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.lib{background:var(--panel-2);border-radius:8px;padding:8px 12px;font-size:13px}
+.lib b{font-family:var(--f-mono);font-size:12.5px}
+.toast{font-size:12.5px;color:var(--ok);min-height:1.4em}
+
+/* ---------- 시험표 ---------- */
+.tests td:first-child{font-family:var(--f-mono);font-weight:600;white-space:nowrap}
+.tests input{width:18px;height:18px;accent-color:var(--ok)}
+.tests tr.done td{color:var(--muted)}
+.progress{height:8px;background:var(--panel-2);border-radius:999px;overflow:hidden;border:1px solid var(--line)}
+.progress i{display:block;height:100%;background:var(--ok);width:0;transition:width .2s}
+.cmds{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.cmds code{white-space:nowrap}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">어드벤처디자인 2팀 · Arduino Mega 2560 × 2</div>
+      <h1>SORT 시뮬레이터</h1>
+      <div class="sub">Smart On-site Recycling Tutor. 실제 보드 A·B 코드와 같은 상태 머신을 브라우저에서 돌려 보고, 회로도와 아두이노 코드를 한곳에서 확인합니다.</div>
+    </div>
+    <nav class="tabs" aria-label="보기">
+      <a href="#sim" data-view="sim">시뮬레이터</a>
+      <a href="#circuit" data-view="circuit">회로도</a>
+      <a href="#code" data-view="code">아두이노 코드</a>
+      <a href="#tests" data-view="tests">시험표</a>
+    </nav>
+  </header>
+
+  <!-- ===================== 시뮬레이터 ===================== -->
+  <section class="view" id="view-sim">
+    <div class="grid-sim">
+      <div class="stack">
+        <div class="panel">
+          <div class="field-h" style="margin-bottom:12px">
+            <h2>장치</h2>
+            <span class="hint">키보드: <code>M</code> 메뉴 · <code>Enter</code> 확인 · <code>1</code>~<code>8</code> 칸</span>
+          </div>
+          <div class="housing">
+            <div class="toppanel">
+              <div class="lcd" aria-label="16x2 LCD" id="lcd"></div>
+              <div class="ctrl-row">
+                <div class="seg-box" aria-label="7세그 점수"><svg id="seg" width="132" height="44" viewBox="0 0 132 44"></svg></div>
+                <div class="rgb-wrap"><div class="rgb" id="rgb"></div><span class="eyebrow">RGB</span></div>
+              </div>
+            </div>
+            <div class="ctrl-row">
+              <button class="hwbtn" id="b-menu">언어/메뉴<small>30</small></button>
+              <button class="hwbtn" id="b-ok">확인<small>31</small></button>
+              <div class="speaker" id="speaker"><span class="eyebrow">스피커</span><br><b>-</b></div>
+            </div>
+            <div class="bins" id="bins"></div>
+            <div>
+              <div class="eyebrow" style="margin-bottom:6px">뚜껑 없는 분류 (버튼 36~39)</div>
+              <div class="extra-bins" id="extra"></div>
+            </div>
+            <div class="rfid-zone"><span>RFID 리더 (RC522) · 오른쪽 패널에서 태그를 고르면 리더에 댄 것으로 처리됩니다</span><span class="mono" id="buzz"></span></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="field-h"><h2>시리얼 로그</h2>
+            <div class="ctrl-row"><span class="hint">보드 A USB · <span style="color:var(--w-uart)">A→B</span> · <span style="color:var(--w-ext)">B→A</span></span><button class="small-btn" id="log-clear">지우기</button></div>
+          </div>
+          <div class="log" id="log" style="margin-top:10px" aria-live="off"></div>
+        </div>
+      </div>
+
+      <div class="stack">
+        <div class="panel">
+          <div class="state-line">
+            <span class="eyebrow">상태</span>
+            <span class="chip" id="st-chip">STANDBY</span>
+            <span class="mono muted" id="st-timer"></span>
+            <span class="chip warn" id="link-err" hidden>LINK ERROR</span>
+          </div>
+          <div class="fsm" id="fsm"></div>
+          <p class="hint" id="st-hint" style="margin:10px 0 0"></p>
+        </div>
+
+        <div class="panel">
+          <div class="field">
+            <div class="field-h"><h3>사람 감지 (PIR, 41번)</h3><span class="hint">감지가 시작되는 순간 대기 해제</span></div>
+            <div class="ctrl-row"><button class="sw" id="pir" aria-pressed="false">사람이 다가옴</button></div>
+          </div>
+          <div class="field">
+            <div class="field-h"><h3>RFID 태그</h3><span class="hint">교구 13종 · 사용자 · 관리자</span></div>
+            <div class="tags" id="tags"></div>
+          </div>
+          <div class="field">
+            <div class="field-h"><h3>검사대 (로드셀 + 홀센서)</h3><span class="weight" id="w-val">0 g</span></div>
+            <input type="range" id="w-range" min="0" max="600" step="1" value="0" aria-label="검사대 무게(g)">
+            <div class="ctrl-row" id="w-presets"></div>
+            <div class="ctrl-row"><button class="sw" id="label" aria-pressed="false">라벨(자석) 붙어 있음</button></div>
+            <div class="hint" id="w-hint"></div>
+          </div>
+          <div class="field">
+            <div class="field-h"><h3>시뮬레이션</h3></div>
+            <div class="ctrl-row">
+              <span class="hint">속도</span>
+              <button class="sw" data-speed="1" aria-pressed="true">1×</button>
+              <button class="sw" data-speed="3" aria-pressed="false">3×</button>
+              <button class="sw" data-speed="10" aria-pressed="false">10×</button>
+            </div>
+            <div class="ctrl-row">
+              <button class="sw" id="lossy" aria-pressed="false">UART 손실 25%</button>
+              <button class="small-btn" id="reboot">전원 껐다 켜기 (EEPROM 유지)</button>
+              <button class="small-btn" id="factory">EEPROM 초기화</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="field-h"><h2>EEPROM</h2><span class="hint mono" id="ee-meta"></span></div>
+          <div class="scroll-x" style="margin-top:8px">
+            <table><thead><tr><th>#</th><th>UID</th><th style="text-align:right">누적</th><th style="text-align:right">오늘</th></tr></thead><tbody id="ee-users"></tbody></table>
+          </div>
+          <div class="eyebrow" style="margin:12px 0 6px">품목별 오답 횟수 (출제 가중치 1 + 2 × 오답)</div>
+          <div class="wrongs" id="ee-wrong"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 회로도 ===================== -->
+  <section class="view" id="view-circuit" hidden>
+    <div class="stack">
+      <div class="panel">
+        <div class="field-h"><h2>전체 연결</h2><span class="hint">부품에 마우스를 올리거나 누르면 해당 배선만 강조됩니다</span></div>
+        <div class="legend" style="margin:10px 0">
+          <span><i style="background:var(--w-sig)"></i>신호</span>
+          <span><i style="background:var(--w-uart)"></i>UART</span>
+          <span><i style="background:var(--w-5v)"></i>5V (보드)</span>
+          <span><i style="background:var(--w-33)"></i>3.3V</span>
+          <span><i style="background:var(--w-ext)"></i>외부 5V 3A</span>
+          <span><i style="background:var(--w-gnd)"></i>GND</span>
+        </div>
+        <div class="scroll-x"><svg id="sys-svg" class="circuit-svg"></svg></div>
+      </div>
+      <div class="callouts">
+        <div class="callout"><b>RC522는 3.3V</b>5V에 연결하면 모듈이 손상될 수 있습니다. 보드 A의 3.3V 핀을 씁니다.</div>
+        <div class="callout"><b>DFPlayer RX에 1kΩ</b>보드 A TX2(16)와 DFPlayer RX 사이에 직렬로 넣어 잡음을 줄입니다.</div>
+        <div class="callout"><b>서보 전원은 외부 5V 3A</b>서보 4개를 보드 5V로 돌리면 리셋됩니다. 어댑터 GND와 두 보드 GND를 모두 묶습니다.</div>
+        <div class="callout"><b>LCD 대비</b>V0는 가변저항 가운데 핀. 양 끝은 5V와 GND.</div>
+      </div>
+      <div class="panel">
+        <h2>보드 A · 판정/입력</h2>
+        <div class="scroll-x" style="margin-top:10px"><svg id="a-svg" class="circuit-svg"></svg></div>
+      </div>
+      <div class="panel">
+        <h2>보드 B · 구동/표시</h2>
+        <p class="hint" style="margin:4px 0 10px">점선은 확장 기능(E1 봉투 배출기). 9·10번(tone)과 44~46번(Servo 타이머)은 비워 둡니다.</p>
+        <div class="scroll-x"><svg id="b-svg" class="circuit-svg"></svg></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 코드 ===================== -->
+  <section class="view" id="view-code" hidden>
+    <div class="stack">
+      <div class="panel">
+        <h2>필요한 라이브러리</h2>
+        <p class="hint" style="margin:4px 0 10px">Arduino IDE → 도구 → 라이브러리 관리에서 이름으로 검색해 설치합니다. 보드는 <b>Arduino Mega or Mega 2560</b>을 고릅니다.</p>
+        <div class="libs">
+          <div class="lib"><b>MFRC522</b><br>RFID 리더 · 보드 A</div>
+          <div class="lib"><b>HX711</b> (Bogdan Necula)<br>로드셀 · 보드 A</div>
+          <div class="lib"><b>DFRobotDFPlayerMini</b><br>음성 · 보드 A</div>
+          <div class="lib"><b>LiquidCrystal · Servo · EEPROM · SPI</b><br>기본 포함</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="field-h">
+          <div class="code-tabs">
+            <button class="sw" data-code="A" aria-pressed="true">SORT_BoardA.ino</button>
+            <button class="sw" data-code="B" aria-pressed="false">SORT_BoardB.ino</button>
+          </div>
+          <div class="ctrl-row">
+            <span class="hint mono" id="code-meta"></span>
+            <button class="small-btn" id="code-copy">코드 복사</button>
+            <button class="small-btn" id="code-dl">.ino 저장</button>
+          </div>
+        </div>
+        <div class="toast" id="code-toast"></div>
+        <pre class="code" id="code-view" tabindex="0"></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 시험표 ===================== -->
+  <section class="view" id="view-tests" hidden>
+    <div class="stack">
+      <div class="panel">
+        <div class="field-h"><h2>MVP 합격 기준 (부록 A)</h2><span class="mono" id="t-count"></span></div>
+        <div class="progress" style="margin:10px 0 14px"><i id="t-bar"></i></div>
+        <div class="scroll-x">
+          <table class="tests"><thead><tr><th>#</th><th>기능</th><th>합격 기준</th><th>시뮬레이터에서 확인</th><th>담당</th><th>확인</th></tr></thead><tbody id="t-body"></tbody></table>
+        </div>
+        <p class="hint" style="margin:10px 0 0">체크 상태는 이 브라우저에만 저장됩니다. 실물 시험 기록은 팀원 D가 따로 관리합니다.</p>
+      </div>
+      <div class="panel">
+        <h2>보드 A 시리얼 명령 (단위 시험용, 115200bps · 줄 끝 LF)</h2>
+        <div class="cmds" style="margin-top:10px">
+          <code>REG 1</code><span>다음에 대는 태그를 1번 교구로 등록 (1~13). 교구는 사용자보다 먼저 등록</span>
+          <code>REG ADMIN</code><span>관리자 카드 등록 (전원을 켤 때 메뉴+확인 동시 누름도 가능)</span>
+          <code>TARE</code> <span>검사대를 비운 상태로 영점</span>
+          <code>CAL 100</code><span>100g 추를 올리고 보정값 계산 → EEPROM 저장</span>
+          <code>T RFID</code><span>태그 UID와 종류 출력 (태그 18개 × 20회 시험)</span>
+          <code>T LOAD</code><span>무게 연속 출력 (100g 추 10회, 오차 ±3g)</span>
+          <code>T HALL</code> <span>라벨 자석 감지 (붙이기·떼기 각 10회)</span>
+          <code>T PIR</code> · <code>T BTN</code><span>PIR과 버튼 10개 입력 확인</span>
+          <code>T AUDIO 41</code><span>현재 언어 폴더의 041번 파일 재생</span>
+          <code>T LINK L1</code><span>보드 B에 명령 1개 전송 (서보 개폐 50회 시험)</span>
+          <code>T LINK1000</code><span>무작위 명령 1,000회 → 누락 0회면 PASS (F14)</span>
+          <code>DUMP</code> · <code>FORMAT</code><span>EEPROM 전체 출력 · 초기화</span>
+          <code>X</code><span>시험 종료</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script type="text/plain" id="src-A">__SRC_A__</script>
+<script type="text/plain" id="src-B">__SRC_B__</script>
+
+<script>
+"use strict";
+/* ================================================================
+   데이터 (보드 A 코드와 같은 값)
+   ================================================================ */
+const P_EMPTY=1,P_LABEL=2,P_RINSE=4,P_TAPE=8;
+const ITEMS=[
+  {n:"PET bottle",  ko:"생수 페트병",   bin:1,prep:P_EMPTY|P_LABEL,empty:20},
+  {n:"Drink can",   ko:"음료 캔",       bin:3,prep:P_EMPTY,empty:15},
+  {n:"Color bottle",ko:"유색 음료병",   bin:2,prep:P_EMPTY,empty:25},
+  {n:"Food tray",   ko:"배달 용기",     bin:2,prep:P_RINSE,empty:30},
+  {n:"Clear cup",   ko:"투명 일회용 컵",bin:2,prep:0,empty:0,trap:1},
+  {n:"Toothbrush",  ko:"칫솔",          bin:4,prep:0,empty:0,trap:1},
+  {n:"Straw",       ko:"빨대",          bin:4,prep:0,empty:0,trap:1},
+  {n:"Receipt",     ko:"영수증",        bin:4,prep:0,empty:0,trap:1},
+  {n:"Chicken bone",ko:"치킨 뼈 모형",  bin:4,prep:0,empty:0,trap:1},
+  {n:"Snack bag",   ko:"과자 봉지",     bin:5,prep:0,empty:0},
+  {n:"Parcel box",  ko:"택배 상자",     bin:6,prep:P_TAPE,empty:0},
+  {n:"Soju bottle", ko:"소주병",        bin:7,prep:P_EMPTY,empty:300},
+  {n:"Orange peel", ko:"귤껍질 모형",   bin:8,prep:0,empty:0},
+];
+const BIN=["","PET","Plastic","Can","General","Vinyl","Paper","Glass","Food"];
+const BIN_KO=["","투명페트","플라스틱","캔","일반","비닐","종이","유리","음식물"];
+const LANGS=["KOREAN","ENGLISH","CHINESE","VIETNAMESE"];
+const LANG_KO=["한국어","영어","중국어","베트남어"];
+const STATES=["STANDBY","LANG","USER","MODE","TAG","PREP","CHOOSE","RESULT","REWARD","ADMIN"];
+const T={PREP:10000,CHOOSE:10000,REWARD:10000,IDLE:30000,JUDGE:3500,RESULT:4000,ACK:200};
+const QUIZ_COUNT=5,PTS=20,DAILY=60,COST=100,MAX_USERS=30,MARGIN=15,PLACE_MIN=5;
+const V={HELLO:41,SELECT:42,CARD:43,ITEM:44,EMPTY:45,LABEL:46,RINSE:47,TAPE:48,READY:49,CHOOSE:50,TIMEOVER:51,BYE:52,
+         CORRECT:61,WRONG:62,SCORE:63,APPROVED:64,LIMIT:65,REWARD:66};
+const VOICE={41:"인사 · 언어 안내",42:"학습/퀴즈를 고르세요",43:"카드를 태그하세요",44:"교구를 태그하세요",45:"내용물을 비워 주세요",
+  46:"라벨을 떼 주세요",47:"헹궜으면 확인을 누르세요",48:"테이프를 뗐으면 확인을 누르세요",49:"준비 완료",50:"어느 칸에 버릴까요?",
+  51:"시간 초과",52:"이용해 주셔서 감사합니다",61:"정답입니다",62:"오답입니다",63:"점수 안내",64:"교환 승인",65:"오늘 적립 한도",66:"교환할 수 있어요"};
+function voiceText(f){
+  if(f>=1&&f<=13) return "품목 이름: "+ITEMS[f-1].ko;
+  if(f>=21&&f<=33) return "정답 이유: "+ITEMS[f-21].ko+" → "+BIN_KO[ITEMS[f-21].bin];
+  return VOICE[f]||"파일 "+f;
+}
+const pad3=n=>String(n).padStart(3,"0");
+
+/* ================================================================
+   시뮬레이션 공통
+   ================================================================ */
+let now=0;                    // 가상 millis()
+let speed=1, lossy=false;
+const chanAB=[], chanBA=[];   // UART 선로
+function chanSend(ch,msg){
+  if(lossy && Math.random()<0.25){ return; }
+  ch.push({at:now+6,msg});
+}
+const inputs={pir:false,weight:0,label:false};
+let pendingBtn=0, pendingTag=null;
+
+/* ----- EEPROM ----- */
+function freshEE(){ return {lang:0,wrong:Array(13).fill(0),usage:0,admin:"ADMIN",users:[],items:ITEMS.map((_,i)=>"ITEM-"+String(i+1).padStart(2,"0"))}; }
+let EE=freshEE();
+
+/* ----- 로그 ----- */
+const logEl=document.getElementById("log");
+const logBuf=[];
+function log(text,cls){
+  const s=(now/1000).toFixed(2).padStart(7," ");
+  logBuf.push([s,text,cls||""]);
+  if(logBuf.length>400) logBuf.shift();
+  logDirty=true;
+}
+let logDirty=false;
+function renderLog(){
+  if(!logDirty) return; logDirty=false;
+  const atBottom=logEl.scrollTop+logEl.clientHeight>=logEl.scrollHeight-20;
+  logEl.innerHTML=logBuf.map(([t,x,c])=>`<div class="${c}"><span class="t">${t}</span> ${esc(x)}</div>`).join("");
+  if(atBottom) logEl.scrollTop=logEl.scrollHeight;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));}
+
+/* ================================================================
+   보드 A (SORT_BoardA.ino 를 그대로 옮김)
+   ================================================================ */
+let A;
+function bootA(){
+  A={state:"STANDBY",stateT0:now,phase:0,phaseT0:now,lastInputT:now,
+     lang:EE.lang>3?0:EE.lang,quizMode:false,menuSel:0,curUser:-1,curItem:0,
+     prepPassed:false,prepNeed:-1,prepOk:false,quizItems:[],quizIdx:0,quizScore:0,lastEarned:0,
+     lcd:["",""],linkErrUntil:-1,
+     lq:[],lqWaiting:false,lqTries:0,lqSentT:0,stats:{sent:0,acked:0,retried:0,failed:0},
+     aq:[],aPlaying:false,aStartT:0,aCur:null,
+     lastUid:null,lastUidT:-1e9,lastPir:inputs.pir,btn:0,tagUid:null};
+  lcdFmt(0,"SORT booting...");lcdFmt(1,"");
+  log("[A] RC522 ok · HX711 ok · DFPlayer ok");
+  enter("STANDBY");
+}
+function lcdFmt(r,s){ s=String(s); A.lcd[r]=(s.length>16?s.slice(0,16):s.padEnd(16," ")); }
+const item=id=>ITEMS[id-1];
+
+/* --- 보드 B 링크: 큐 + K 대기 + 1회 재전송 --- */
+function linkSend(cmd){
+  if(A.lq.length>=8){A.lq.shift();A.lqWaiting=false;A.stats.failed++;}
+  A.lq.push(cmd);
+}
+const linkNum=(p,v)=>linkSend(p==="S"?"S"+pad3(Math.min(v,999)):p+v);
+function linkTx(){ const c=A.lq[0]; chanSend(chanAB,c); log("A→B "+c,"ab"); A.lqSentT=now; A.lqWaiting=true; A.stats.sent++; }
+function linkPop(){ A.lq.shift(); A.lqWaiting=false; A.lqTries=0; }
+function linkUpdate(){
+  for(let i=0;i<chanBA.length;){
+    if(chanBA[i].at<=now){ const m=chanBA.splice(i,1)[0].msg;
+      log("B→A "+m,"ba");
+      if(m==="K"){ if(A.lqWaiting){A.stats.acked++;linkPop();} }
+    } else i++;
+  }
+  if(A.lqWaiting && now-A.lqSentT>=T.ACK){
+    if(A.lqTries===0){ A.lqTries=1; A.stats.retried++; log("[A] no K, retransmit "+A.lq[0],"err"); linkTx(); A.stats.sent--; }
+    else { log("[A] LINK ERROR: "+A.lq[0],"err"); A.stats.failed++; A.linkErrUntil=now+1500; linkPop(); }
+  }
+  if(!A.lqWaiting && A.lq.length>0){ A.lqTries=0; linkTx(); }
+}
+
+/* --- 음성 큐 --- */
+function say(f,clear=true){ if(clear){A.aq=[];A.aPlaying=false;} if(A.aq.length<4) A.aq.push(f); }
+const sayMore=f=>say(f,false);
+function audioUpdate(){
+  if(A.aPlaying && now-A.aStartT>1600) {A.aPlaying=false; A.aCur=null;}
+  if(!A.aPlaying && A.aq.length){
+    const f=A.aq.shift();
+    log(`[A] voice /0${A.lang+1}/${pad3(f)}  ${voiceText(f)}`,"vo");
+    A.aPlaying=true; A.aStartT=now; A.aCur=f;
+  }
+}
+
+/* --- EEPROM 헬퍼 --- */
+const wrongCount=id=>EE.wrong[id-1];
+const addWrong=id=>{ if(EE.wrong[id-1]<250) EE.wrong[id-1]++; };
+const U=()=>EE.users[A.curUser];
+function classifyTag(){
+  if(EE.admin && A.tagUid===EE.admin) return "ADMIN";
+  const i=EE.items.indexOf(A.tagUid); if(i>=0){A.tagItemId=i+1;return "ITEM";}
+  return "OTHER";
+}
+
+/* --- 상태 진입 --- */
+function enter(s){
+  A.state=s; A.stateT0=now; A.phase=0; A.phaseT0=now;
+  log("[A] STATE -> "+s,"st");
+  switch(s){
+    case "STANDBY": linkSend("IDLE"); A.curUser=-1; lcdFmt(0,"  SORT  Tutor"); lcdFmt(1," Come closer :)"); break;
+    case "LANG": say(V.HELLO); lcdFmt(0,"Lang: "+LANGS[A.lang]); lcdFmt(1,"MENU:next OK:set"); break;
+    case "USER": say(V.CARD); lcdFmt(0,"Tap your card"); lcdFmt(1,"(user key tag)"); break;
+    case "MODE": say(V.SELECT); A.menuSel=A.quizMode?1:0; linkSend("S000"); break;
+    case "TAG":
+      if(A.quizMode){ const id=A.quizItems[A.quizIdx];
+        lcdFmt(0,`Q${A.quizIdx+1}/${QUIZ_COUNT} Tap item:`); lcdFmt(1,item(id).n); say(V.ITEM); sayMore(id); }
+      else { lcdFmt(0,"Tap an item"); lcdFmt(1,"[Learn mode]"); say(V.ITEM); }
+      break;
+    case "PREP": A.prepNeed=-1; A.prepOk=false; A.prepPassed=false; break;
+    case "CHOOSE": say(V.CHOOSE,false); break;
+    case "RESULT": {
+      const u=U(), room=u.today>=DAILY?0:DAILY-u.today;
+      A.lastEarned=Math.min(A.quizScore,room); u.today+=A.lastEarned; u.total+=A.lastEarned;
+      linkNum("S",A.quizScore); say(V.SCORE); if(A.lastEarned<A.quizScore) sayMore(V.LIMIT);
+      lcdFmt(0,`Score ${A.quizScore}  +${A.lastEarned}pt`);
+      lcdFmt(1,A.lastEarned<A.quizScore?`Total ${u.total} LIMIT`:`Total ${u.total} pts`);
+      log(`[A] quiz score=${A.quizScore} earned=${A.lastEarned}`); break; }
+    case "REWARD": say(V.REWARD); lcdFmt(0,`${COST}pt -> Bag!`); break;
+    case "ADMIN": A.menuSel=0; break;
+  }
+}
+
+function buildQuiz(){
+  const w=EE.wrong.map(x=>1+2*x);
+  A.quizItems=[];
+  for(let q=0;q<QUIZ_COUNT;q++){
+    let sum=w.reduce((a,b)=>a+b,0), r=Math.floor(Math.random()*sum), pick=0;
+    for(let i=0;i<13;i++){ if(r<w[i]){pick=i;break;} r-=w[i]; }
+    A.quizItems.push(pick+1); w[pick]=0;
+  }
+  A.quizIdx=0; A.quizScore=0;
+  log("[A] quiz: "+A.quizItems.join(" "));
+}
+
+const NEED=["Ready!","Put on scale","Empty it!","Remove label!","Rinsed? press OK","Tape off? OK"];
+function prepNeed(){
+  const it=item(A.curItem), p=it.prep;
+  if(p&P_EMPTY){ if(inputs.weight<PLACE_MIN) return 1; if(inputs.weight>it.empty+MARGIN) return 2; }
+  if((p&P_LABEL)&&inputs.label) return 3;
+  if((p&P_RINSE)&&!A.prepOk) return 4;
+  if((p&P_TAPE)&&!A.prepOk) return 5;
+  return 0;
+}
+const needVoice=n=>({2:V.EMPTY,3:V.LABEL,4:V.RINSE,5:V.TAPE}[n]||0);
+function prepAnswer(){ const p=item(A.curItem).prep; let s="";
+  if(p&P_EMPTY)s+="Empty "; if(p&P_LABEL)s+="Label "; if(p&P_RINSE)s+="Rinse "; if(p&P_TAPE)s+="Tape "; return s; }
+
+function judge(result,chosen){
+  const ans=item(A.curItem).bin;
+  if(result===0){
+    if(ans<=4) linkNum("L",ans);
+    linkSend("OK"); say(V.CORRECT,false); sayMore(20+A.curItem);
+    if(A.quizMode){ if(A.prepPassed) A.quizScore+=PTS; else addWrong(A.curItem); linkNum("S",A.quizScore); }
+    if(!A.quizMode) lcdFmt(0,"Correct!"); else if(A.prepPassed) lcdFmt(0,`Correct! +${PTS}`); else lcdFmt(0,"Correct! +0 prep");
+    lcdFmt(1,"-> "+BIN[ans]);
+  } else {
+    if(result===1){ linkSend("NG"); say(V.WRONG,false); } else say(V.TIMEOVER,false);
+    if(ans<=4) linkNum("H",ans);
+    sayMore(20+A.curItem); addWrong(A.curItem);
+    lcdFmt(0,result===1?"Wrong! not "+BIN[chosen]:"Time over!");
+    lcdFmt(1,"Answer: "+BIN[ans]);
+  }
+  log(`[A] judge item=${A.curItem} chosen=${chosen} answer=${ans} result=${["correct","wrong","timeout"][result]}`);
+}
+
+const pressed=i=>(A.btn>>i)&1;
+function pressedBin(){ for(let i=2;i<10;i++) if(pressed(i)) return i-1; return 0; }
+const secLeft=(lim,el)=>el>=lim?0:Math.ceil((lim-el)/1000);
+
+function runSM(tagged){
+  const inState=now-A.stateT0;
+  if(A.state!=="STANDBY" && now-A.lastInputT>T.IDLE){ log("[A] idle timeout"); say(V.BYE); enter("STANDBY"); return; }
+  const kind=tagged?classifyTag():"NONE";
+  const pir=inputs.pir, pirRose=pir&&!A.lastPir; A.lastPir=pir;
+
+  switch(A.state){
+    case "STANDBY":
+      if(kind==="ADMIN"){ enter("ADMIN"); break; }
+      if(pirRose||A.btn){ A.lastInputT=now; enter("LANG"); }
+      break;
+    case "LANG":
+      if(pressed(0)){ A.lang=(A.lang+1)%4; lcdFmt(0,"Lang: "+LANGS[A.lang]); say(V.HELLO); }
+      else if(pressed(1)){ EE.lang=A.lang; enter("USER"); }
+      break;
+    case "USER":
+      if(kind==="OTHER"){
+        let u=EE.users.findIndex(x=>x.uid===A.tagUid);
+        if(u<0){ if(EE.users.length>=MAX_USERS){ lcdFmt(1,"User list full"); break; }
+          EE.users.push({uid:A.tagUid,total:0,today:0}); u=EE.users.length-1; log("[A] new user #"+u); }
+        A.curUser=u; EE.usage++;
+        log(`[A] user #${u} ${A.tagUid} total=${EE.users[u].total}`);
+        enter("MODE");
+      } else if(kind==="ITEM"||kind==="ADMIN") lcdFmt(1,"Use USER card!");
+      break;
+    case "MODE":
+      if(pressed(0)) A.menuSel^=1;
+      lcdFmt(0,A.menuSel?" Learn  >Quiz":">Learn   Quiz");
+      lcdFmt(1,`P:${U().total} T:${U().today}/${DAILY}`);
+      if(pressed(1)){ A.quizMode=A.menuSel===1; if(A.quizMode) buildQuiz(); enter("TAG"); }
+      break;
+    case "TAG":
+      if(kind==="ITEM"){
+        if(A.quizMode && A.tagItemId!==A.quizItems[A.quizIdx]){ lcdFmt(1,"Not this item!"); say(A.quizItems[A.quizIdx]); break; }
+        A.curItem=A.tagItemId; log(`[A] item ${A.curItem} ${item(A.curItem).n}`);
+        if(!A.quizMode) say(A.curItem);
+        if(item(A.curItem).prep===0){ A.prepPassed=true; lcdFmt(0,item(A.curItem).n); enter("CHOOSE"); }
+        else enter("PREP");
+      } else if(kind!=="NONE") lcdFmt(1,"Tap an ITEM tag");
+      break;
+    case "PREP":
+      if(A.phase===0){
+        if(pressed(1)) A.prepOk=true;
+        const need=prepNeed();
+        if(need!==A.prepNeed){ const v=needVoice(need); if(v) say(v,A.prepNeed!==-1); A.prepNeed=need; }
+        lcdFmt(0,item(A.curItem).n.padEnd(12," ")+" "+String(secLeft(T.PREP,inState)).padStart(2," ")+"s");
+        lcdFmt(1,NEED[need]);
+        if(need===0){ A.prepPassed=true; say(V.READY); log("[A] prep passed"); enter("CHOOSE"); }
+        else if(inState>=T.PREP){ A.prepPassed=false; say(V.TIMEOVER); lcdFmt(0,"Time over! Need"); lcdFmt(1,prepAnswer());
+          log("[A] prep timeout"); A.phase=1; A.phaseT0=now; }
+      } else if(now-A.phaseT0>=2000) enter("CHOOSE");
+      break;
+    case "CHOOSE":
+      if(A.phase===0){
+        lcdFmt(0,"Which bin?  "+String(secLeft(T.CHOOSE,inState)).padStart(2," ")+"s");
+        lcdFmt(1,item(A.curItem).n);
+        const b=pressedBin();
+        if(b){ judge(b===item(A.curItem).bin?0:1,b); A.phase=1; A.phaseT0=now; }
+        else if(inState>=T.CHOOSE){ judge(2,0); A.phase=1; A.phaseT0=now; }
+      } else if(now-A.phaseT0>=T.JUDGE){
+        A.lastInputT=now;
+        if(A.quizMode){ A.quizIdx++; enter(A.quizIdx>=QUIZ_COUNT?"RESULT":"TAG"); } else enter("TAG");
+      }
+      break;
+    case "RESULT":
+      if(inState>=T.RESULT){ A.lastInputT=now; enter(U().total>=COST?"REWARD":"MODE"); }
+      break;
+    case "REWARD":
+      if(A.phase===0){
+        lcdFmt(1,"Admin card  "+String(secLeft(T.REWARD,inState)).padStart(2," ")+"s");
+        if(kind==="ADMIN"){ U().total-=COST; linkSend("RB"); say(V.APPROVED);
+          lcdFmt(0,`Approved! -${COST}`); lcdFmt(1,`Left ${U().total} pts`); log("[A] reward approved"); A.phase=1; A.phaseT0=now; }
+        else if(inState>=T.REWARD){ lcdFmt(0,"Not approved"); lcdFmt(1,`Kept ${U().total} pts`); A.phase=1; A.phaseT0=now; }
+      } else if(now-A.phaseT0>=3000){ A.lastInputT=now; enter("MODE"); }
+      break;
+    case "ADMIN":
+      if(A.phase===0){
+        if(pressed(0)) A.menuSel^=1;
+        lcdFmt(0,"ADMIN MENU"); lcdFmt(1,A.menuSel?">Exit":">Daily reset");
+        if(pressed(1)){
+          if(A.menuSel===0){ EE.users.forEach(u=>u.today=0); lcdFmt(0,"Daily reset OK"); lcdFmt(1,EE.users.length+" users");
+            linkSend("RB"); log("[A] daily reset users="+EE.users.length); A.phase=1; A.phaseT0=now; }
+          else enter("STANDBY");
+        }
+      } else if(now-A.phaseT0>=2000) enter("STANDBY");
+      break;
+  }
+}
+
+function loopA(){
+  A.btn=pendingBtn; pendingBtn=0; if(A.btn) A.lastInputT=now;
+  let tagged=false;
+  if(pendingTag!==null){ const u=pendingTag; pendingTag=null;
+    if(u===A.lastUid && now-A.lastUidT<1500){ A.lastUidT=now; }
+    else { A.lastUid=u; A.lastUidT=now; A.tagUid=u; tagged=true; A.lastInputT=now; } }
+  linkUpdate(); audioUpdate(); runSM(tagged);
+}
+
+/* ================================================================
+   보드 B (SORT_BoardB.ino 를 그대로 옮김)
+   ================================================================ */
+let B;
+const LID_OPEN=3000,LID_MOVE=600,BLINK_TOTAL=3000,BLINK_PERIOD=250,RESULT_LED=1500,RAINBOW=3000;
+function bootB(){ B={openLid:-1,lidPhase:0,lidT0:0,target:[0,0,0,0],angle:[0,0,0,0],blinkBin:-1,blinkT0:0,leds:[0,0,0,0],rgb:"OFF",rgbT0:0,seg:-1,tone:null}; }
+function bSend(m){ chanSend(chanBA,m); }
+function bCloseNow(){ if(B.openLid<0) return; B.target[B.openLid]=0; B.lidPhase=2; B.lidT0=now; }
+function bHandle(c){
+  let m;
+  if((m=/^L([1-4])$/.exec(c))){ const n=+m[1]-1;
+    if(B.openLid>=0&&B.openLid!==n){ B.target[B.openLid]=0; bSend("D"+(B.openLid+1)); }
+    B.openLid=n; B.target[n]=90; B.lidPhase=1; B.lidT0=now; }
+  else if((m=/^H([1-4])$/.exec(c))){ if(B.blinkBin>=0) B.leds[B.blinkBin]=0; B.blinkBin=+m[1]-1; B.blinkT0=now; }
+  else if(c==="OK"){ B.rgb="GREEN"; B.rgbT0=now; B.tone={name:"♪ 정답음",until:now+460}; }
+  else if(c==="NG"){ B.rgb="RED"; B.rgbT0=now; B.tone={name:"♪ 경고음",until:now+710}; }
+  else if(/^S\d{3}$/.test(c)){ B.seg=+c.slice(1); }
+  else if(c==="RB"){ B.rgb="RAINBOW"; B.rgbT0=now; B.tone={name:"♪ 인증음",until:now+600}; }
+  else if(c==="IDLE"){ bCloseNow(); B.leds=[0,0,0,0]; B.blinkBin=-1; B.rgb="OFF"; B.seg=-1; B.tone=null; }
+  else if(c==="B1"){ }
+  else return false;
+  return true;
+}
+function loopB(dt){
+  for(let i=0;i<chanAB.length;){
+    if(chanAB[i].at<=now){ const m=chanAB.splice(i,1)[0].msg; if(bHandle(m)) bSend("K"); } else i++;
+  }
+  if(B.openLid>=0){ const el=now-B.lidT0;
+    if(B.lidPhase===1&&el>=LID_OPEN) bCloseNow();
+    else if(B.lidPhase===2&&el>=LID_MOVE){ bSend("D"+(B.openLid+1)); B.openLid=-1; B.lidPhase=0; } }
+  if(B.blinkBin>=0){ const el=now-B.blinkT0;
+    if(el>=BLINK_TOTAL){ B.leds[B.blinkBin]=0; B.blinkBin=-1; }
+    else B.leds[B.blinkBin]=Math.floor(el/BLINK_PERIOD)%2?0:1; }
+  const re=now-B.rgbT0;
+  if((B.rgb==="GREEN"||B.rgb==="RED")&&re>=RESULT_LED) B.rgb="OFF";
+  if(B.rgb==="RAINBOW"&&re>=RAINBOW) B.rgb="OFF";
+  if(B.tone&&now>=B.tone.until) B.tone=null;
+  for(let i=0;i<4;i++){ const d=B.target[i]-B.angle[i], st=0.3*dt; B.angle[i]+=Math.abs(d)<st?d:Math.sign(d)*st; }
+}
+
+/* ================================================================
+   실행 루프
+   ================================================================ */
+const STEP=10;
+function step(){ now+=STEP; loopA(); loopB(STEP); }
+function advance(ms){ for(let t=0;t<ms;t+=STEP) step(); render(); }
+let last=performance.now(), acc=0;
+function frame(t){
+  acc+=Math.min(t-last,200)*speed; last=t;
+  while(acc>=STEP){ step(); acc-=STEP; }
+  render(); requestAnimationFrame(frame);
+}
+
+/* ================================================================
+   화면
+   ================================================================ */
+const $=id=>document.getElementById(id);
+// LCD
+const lcdEl=$("lcd"); const lcdCells=[];
+for(let r=0;r<2;r++){ const row=document.createElement("div"); row.className="lcd-row"; lcdCells.push([]);
+  for(let c=0;c<16;c++){ const d=document.createElement("div"); d.className="lcd-c"; row.appendChild(d); lcdCells[r].push(d); }
+  lcdEl.appendChild(row); }
+// 7세그
+const SEGP=[0x3F,0x06,0x5B,0x4F,0x66,0x6D,0x7D,0x07,0x7F,0x6F];
+const segSvg=$("seg"); const segEls=[];
+(function(){
+  const ns="http://www.w3.org/2000/svg";
+  const shapes=[ [4,2,16,4],[20,4,4,16],[20,24,4,16],[4,40,16,4],[0,24,4,16],[0,4,4,16],[4,21,16,4] ];
+  for(let d=0;d<4;d++){ const g=document.createElementNS(ns,"g"); g.setAttribute("transform",`translate(${6+d*31},0) skewX(-6)`); segEls.push([]);
+    shapes.forEach(([x,y,w,h])=>{ const r=document.createElementNS(ns,"rect"); r.setAttribute("x",x);r.setAttribute("y",y);r.setAttribute("width",w);r.setAttribute("height",h);r.setAttribute("rx",1.5);
+      g.appendChild(r); segEls[d].push(r); });
+    segSvg.appendChild(g); }
+})();
+// 칸
+const binsEl=$("bins"), lidEls=[], ledEls=[];
+for(let i=1;i<=4;i++){
+  const b=document.createElement("div"); b.className="bin";
+  b.innerHTML=`<div class="bin-box"><div class="lid"></div></div><div class="led"></div><div class="bin-name">칸${i} ${BIN_KO[i]}</div><button class="hwbtn" data-bin="${i}">선택<small>${31+i}</small></button>`;
+  binsEl.appendChild(b); lidEls.push(b.querySelector(".lid")); ledEls.push(b.querySelector(".led"));
+}
+const extraEl=$("extra");
+for(let i=5;i<=8;i++){ const b=document.createElement("button"); b.className="hwbtn"; b.dataset.bin=i; b.innerHTML=`${BIN_KO[i]}<small>${31+i}</small>`; extraEl.appendChild(b); }
+// FSM
+const fsmEl=$("fsm"); STATES.forEach(s=>{ const e=document.createElement("span"); e.textContent=s; e.dataset.s=s; fsmEl.appendChild(e); });
+// 태그
+const tagsEl=$("tags");
+function tagBtn(uid,label,cls,sub){ const b=document.createElement("button"); b.className="tag "+(cls||""); b.innerHTML=`<span class="id">${sub}</span>${esc(label)}`;
+  b.addEventListener("click",()=>{ pendingTag=uid; }); tagsEl.appendChild(b); }
+ITEMS.forEach((it,i)=>tagBtn("ITEM-"+String(i+1).padStart(2,"0"),it.ko,"","교구 "+(i+1)+(it.trap?" · 함정":"")));
+["USER-A","USER-B","USER-C"].forEach((u,i)=>tagBtn(u,"사용자 "+"ABC"[i],"user","사용자 카드"));
+tagBtn("ADMIN","관리자 카드","admin","관리자");
+let newCardN=1; (function(){ const b=document.createElement("button"); b.className="tag user"; b.innerHTML=`<span class="id">미등록 카드</span>새 카드`;
+  b.addEventListener("click",()=>{ pendingTag="NEW-"+(newCardN++); }); tagsEl.appendChild(b); })();
+// 무게 프리셋
+const wR=$("w-range"), wV=$("w-val");
+function setWeight(g){ inputs.weight=Math.max(0,Math.min(600,Math.round(g))); wR.value=inputs.weight; wV.textContent=inputs.weight+" g"; }
+wR.addEventListener("input",()=>setWeight(+wR.value));
+function presets(){
+  const el=$("w-presets"); el.innerHTML="";
+  const add=(label,fn)=>{ const b=document.createElement("button"); b.className="small-btn"; b.textContent=label; b.addEventListener("click",fn); el.appendChild(b); };
+  add("비움 0g",()=>setWeight(0));
+  const id=A&&A.curItem?A.curItem:0, it=id?item(id):null;
+  if(it&&(it.prep&P_EMPTY)){ add(`빈 ${it.ko} ${it.empty}g`,()=>setWeight(it.empty)); add(`물 100ml 담긴 채 ${it.empty+100}g`,()=>setWeight(it.empty+100)); }
+  else add("100g 추",()=>setWeight(100));
+}
+// 버튼 입력
+function press(i){ pendingBtn|=(1<<i); }
+$("b-menu").addEventListener("click",()=>press(0));
+$("b-ok").addEventListener("click",()=>press(1));
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-bin]"); if(b) press(1+ +b.dataset.bin); });
+document.addEventListener("keydown",e=>{
+  if(currentView()!=="sim"||e.target.closest("input,textarea")) return;
+  if(e.key==="m"||e.key==="M"){ press(0); e.preventDefault(); }
+  else if(e.key==="Enter"&&!e.target.closest("button")){ press(1); e.preventDefault(); }
+  else if(/^[1-8]$/.test(e.key)){ press(1+ +e.key); e.preventDefault(); }
+});
+function toggle(el,fn){ el.addEventListener("click",()=>{ const v=el.getAttribute("aria-pressed")!=="true"; el.setAttribute("aria-pressed",v); fn(v); }); }
+toggle($("pir"),v=>{ inputs.pir=v; $("pir").textContent=v?"사람 있음 (감지 중)":"사람이 다가옴"; });
+toggle($("label"),v=>{ inputs.label=v; });
+toggle($("lossy"),v=>{ lossy=v; log(v?"[sim] UART 손실 25% 켜짐":"[sim] UART 손실 꺼짐","err"); });
+document.querySelectorAll("[data-speed]").forEach(b=>b.addEventListener("click",()=>{ speed=+b.dataset.speed;
+  document.querySelectorAll("[data-speed]").forEach(x=>x.setAttribute("aria-pressed",x===b)); }));
+$("reboot").addEventListener("click",()=>{ log("[sim] 전원 껐다 켬 (EEPROM 유지)","err"); chanAB.length=0; chanBA.length=0; bootB(); bootA(); });
+$("factory").addEventListener("click",()=>{ EE=freshEE(); log("[sim] EEPROM 초기화","err"); chanAB.length=0; chanBA.length=0; bootB(); bootA(); });
+$("log-clear").addEventListener("click",()=>{ logBuf.length=0; logDirty=true; });
+
+const HINTS={
+  STANDBY:"‘사람이 다가옴’을 누르거나 아무 버튼이나 누르면 시작합니다. 대기 중 관리자 카드를 대면 관리자 메뉴(일일 초기화)로 갑니다.",
+  LANG:"언어/메뉴 버튼으로 4개 언어를 돌리고 확인으로 정합니다. LCD는 영어만 표시할 수 있어 언어는 음성으로만 바뀝니다.",
+  USER:"사용자 카드를 대세요. 처음 보는 카드는 자동 등록됩니다(최대 30명).",
+  MODE:"언어/메뉴로 학습·퀴즈를 고르고 확인. 퀴즈는 5문제, 정답마다 20점, 오늘 60점까지 적립.",
+  TAG:"교구 태그를 대세요. 퀴즈 모드에서는 LCD에 나온 품목만 받습니다.",
+  PREP:"검사대 무게와 라벨을 맞추세요. 헹굼·테이프 품목은 확인 버튼. 10초 안에 못 고치면 정답 안내 후 넘어갑니다.",
+  CHOOSE:"칸 1~4 또는 비닐·종이·유리·음식물 버튼 중 하나. 10초 무응답이면 정답 칸 LED가 깜빡입니다.",
+  RESULT:"점수와 적립 포인트를 보여 줍니다. 누적 100점 이상이면 교환 단계로 갑니다.",
+  REWARD:"10초 안에 관리자 카드를 대면 100점을 차감하고 종량제 봉투를 줍니다.",
+  ADMIN:"언어/메뉴로 ‘Daily reset’과 ‘Exit’를 고르고 확인. 일일 초기화는 모든 사용자의 오늘 적립량을 0으로 만듭니다."
+};
+let lastItemForPreset=-1;
+function render(){
+  for(let r=0;r<2;r++){ const line=(r===0&&now<A.linkErrUntil)?"LINK ERROR      ":A.lcd[r];
+    for(let c=0;c<16;c++){ const ch=line[c]||" "; if(lcdCells[r][c].textContent!==ch) lcdCells[r][c].textContent=ch; } }
+  for(let d=0;d<4;d++){ const place=3-d, div=10**place; let pat=0;
+    if(B.seg>=0&&(B.seg>=div||place===0)) pat=SEGP[Math.floor(B.seg/div)%10];
+    segEls[d].forEach((el,s)=>el.setAttribute("fill",(pat>>s)&1?"var(--seg-on)":"var(--seg-off)")); }
+  let col="var(--panel-2)", glow="none";
+  if(B.rgb==="GREEN"){col="#2BD46B";glow="0 0 14px #2BD46B";} else if(B.rgb==="RED"){col="#FF3B30";glow="0 0 14px #FF3B30";}
+  else if(B.rgb==="RAINBOW"){ const h=((now-B.rgbT0)/4*360/255)%360; col=`hsl(${h} 95% 55%)`; glow=`0 0 14px ${col}`; }
+  const rgb=$("rgb"); rgb.style.background=col; rgb.style.boxShadow=glow;
+  for(let i=0;i<4;i++){ lidEls[i].style.transform=`rotate(${-B.angle[i]}deg)`; ledEls[i].classList.toggle("on",!!B.leds[i]); }
+  $("buzz").textContent=B.tone?B.tone.name:"";
+  $("speaker").innerHTML=`<span class="eyebrow">스피커 · ${LANG_KO[A.lang]} 폴더 /0${A.lang+1}</span><br><b>${A.aCur?pad3(A.aCur)+" · "+esc(voiceText(A.aCur)):"-"}</b>`;
+  $("st-chip").textContent=A.state+(A.phase?" ·결과":"");
+  fsmEl.querySelectorAll("span").forEach(e=>e.classList.toggle("cur",e.dataset.s===A.state));
+  const el=now-A.stateT0; let tm="";
+  if(A.state==="PREP"&&A.phase===0) tm=`제한 ${secLeft(T.PREP,el)}초`;
+  else if(A.state==="CHOOSE"&&A.phase===0) tm=`제한 ${secLeft(T.CHOOSE,el)}초`;
+  else if(A.state==="REWARD"&&A.phase===0) tm=`제한 ${secLeft(T.REWARD,el)}초`;
+  if(A.state!=="STANDBY") tm+=(tm?" · ":"")+`무입력 ${Math.max(0,Math.ceil((T.IDLE-(now-A.lastInputT))/1000))}초 후 대기`;
+  if(A.quizMode&&["TAG","PREP","CHOOSE"].includes(A.state)) tm+=` · 퀴즈 ${A.quizIdx+1}/5 · ${A.quizScore}점`;
+  $("st-timer").textContent=tm;
+  $("link-err").hidden=!(now<A.linkErrUntil);
+  $("st-hint").textContent=HINTS[A.state];
+  const cur=["PREP","CHOOSE"].includes(A.state)?A.curItem:0;
+  if(cur!==lastItemForPreset){ lastItemForPreset=cur; presets(); }
+  let wh="";
+  if(A.state==="PREP"&&cur){ const it=item(cur); const need=[];
+    if(it.prep&P_EMPTY) need.push(`비우기: ${it.empty}g + ${MARGIN}g 이하`); if(it.prep&P_LABEL) need.push("라벨 떼기");
+    if(it.prep&P_RINSE) need.push("헹굼 → 확인"); if(it.prep&P_TAPE) need.push("테이프 → 확인");
+    wh=`${it.ko} 준비 검사: ${need.join(" · ")}`; }
+  $("w-hint").textContent=wh;
+  renderEE(); renderLog();
+}
+let eeKey="";
+function renderEE(){
+  const k=JSON.stringify(EE)+A.curUser; if(k===eeKey) return; eeKey=k;
+  $("ee-meta").textContent=`언어 ${EE.lang} · 사용 ${EE.usage}회 · 사용자 ${EE.users.length}/30`;
+  $("ee-users").innerHTML=EE.users.length?EE.users.map((u,i)=>`<tr${i===A.curUser?' style="color:var(--accent);font-weight:600"':""}><td>${i}</td><td class="mono">${u.uid}</td><td class="num">${u.total}</td><td class="num">${u.today}/${DAILY}</td></tr>`).join("")
+    :`<tr><td colspan="4" class="muted">아직 등록된 사용자가 없습니다. USER 단계에서 사용자 카드를 대면 여기에 추가됩니다.</td></tr>`;
+  $("ee-wrong").innerHTML=ITEMS.map((it,i)=>`<div><span>${it.ko}</span><b>${EE.wrong[i]}</b></div>`).join("");
+}
+
+/* ================================================================
+   회로도 (핀 데이터에서 자동으로 그림)
+   ================================================================ */
+// [부품 핀, 보드 핀, 선 종류, 메모]
+const BOARD_A={title:"Arduino Mega 2560 · 보드 A",
+ left:[
+  {id:"rc522",name:"RFID RC522",sub:"SPI · 3.3V 전용",warn:1,pins:[["SDA(SS)","D53","sig"],["SCK","D52","sig"],["MOSI","D51","sig"],["MISO","D50","sig"],["RST","D49","sig"],["3.3V","3.3V","v33","3.3V!"],["GND","GND","gnd"]]},
+  {id:"hx711",name:"HX711 + 로드셀 1kg",sub:"E+ E- A+ A- ↔ 로드셀 4선",pins:[["DT","D3","sig"],["SCK","D4","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"dfp",name:"DFPlayer Mini",sub:"SPK1·SPK2 → 스피커 3W 8Ω",pins:[["RX","TX2 D16","sig","1kΩ"],["TX","RX2 D17","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"linkA",name:"→ 보드 B",sub:"UART 9600bps",pins:[["B RX1(19)","TX1 D18","uart"],["B TX1(18)","RX1 D19","uart"],["B GND","GND","gnd","공통"]]},
+ ],
+ right:[
+  {id:"lcd",name:"16×2 Text LCD",sub:"4비트 · RW=GND · V0=가변저항",pins:[["RS","D22","sig"],["E","D23","sig"],["D4","D24","sig"],["D5","D25","sig"],["D6","D26","sig"],["D7","D27","sig"],["VDD·A","5V","v5","A:220Ω"],["VSS·RW·K","GND","gnd"]]},
+  {id:"btn",name:"버튼 10개",sub:"INPUT_PULLUP · 다른 쪽은 GND",pins:[["언어/메뉴","D30","sig"],["확인","D31","sig"],["칸1 투명페트","D32","sig"],["칸2 플라스틱","D33","sig"],["칸3 캔","D34","sig"],["칸4 일반","D35","sig"],["비닐","D36","sig"],["종이","D37","sig"],["유리","D38","sig"],["음식물","D39","sig"],["공통","GND","gnd"]]},
+  {id:"hall",name:"홀센서 A3144",sub:"라벨 자석: S극이 센서 쪽",pins:[["OUT","D40","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"pir",name:"PIR HC-SR501",sub:"감지 시 HIGH",pins:[["OUT","D41","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+ ]};
+const BOARD_B={title:"Arduino Mega 2560 · 보드 B",
+ left:[
+  {id:"servo",name:"SG-90 서보 ×4",sub:"뚜껑 칸1~4 · V+는 외부 5V",pins:[["서보1 신호","D5","sig"],["서보2 신호","D6","sig"],["서보3 신호","D7","sig"],["서보4 신호","D8","sig"],["V+ (4개)","외부 5V","ext","3A 어댑터"],["GND (4개)","GND","gnd","공통"]]},
+  {id:"pwr",name:"5V 3A 어댑터",sub:"DC 배럴잭 터미널",pins:[["+5V","서보 V+","ext"],["GND","GND","gnd","보드A·B와 공통"]]},
+  {id:"linkB",name:"→ 보드 A",sub:"UART 9600bps",pins:[["A RX1(19)","TX1 D18","uart"],["A TX1(18)","RX1 D19","uart"],["A GND","GND","gnd","공통"]]},
+  {id:"l293",name:"L293D (E1 확장)",sub:"봉투 배출기 DC모터",dash:1,pins:[["EN1","D11","sig"],["IN1","D26","sig"],["IN2","D27","sig"],["VCC2(모터)","외부 5V","ext"],["GND","GND","gnd"]]},
+ ],
+ right:[
+  {id:"binled",name:"칸별 LED ×4",sub:"각 220Ω → GND",pins:[["칸1 LED","D22","sig","220Ω"],["칸2 LED","D23","sig","220Ω"],["칸3 LED","D24","sig","220Ω"],["칸4 LED","D25","sig","220Ω"],["캐소드","GND","gnd"]]},
+  {id:"rgbled",name:"RGB LED (공통 양극)",sub:"LOW = 켜짐",pins:[["R","D2","sig","220Ω"],["G","D3","sig","220Ω"],["B","D4","sig","220Ω"],["공통 +","5V","v5"]]},
+  {id:"seg7",name:"4자리 7세그 (공통 음극)",sub:"다이나믹 구동 2ms/자리",pins:[["a","D30","sig","220Ω"],["b","D31","sig","220Ω"],["c","D32","sig","220Ω"],["d","D33","sig","220Ω"],["e","D34","sig","220Ω"],["f","D35","sig","220Ω"],["g","D36","sig","220Ω"],["dp","D37","sig","220Ω"],["DIG1","D38","sig"],["DIG2","D39","sig"],["DIG3","D40","sig"],["DIG4","D41","sig"]]},
+  {id:"buzzer",name:"부저",sub:"tone() · Timer2",pins:[["+","D12","sig"],["-","GND","gnd"]]},
+ ]};
+
+const NS="http://www.w3.org/2000/svg";
+const WCOL={sig:"sig",v5:"5v",v33:"33",gnd:"gnd",ext:"ext",uart:"uart"};
+function el(tag,attrs,parent,text){ const e=document.createElementNS(NS,tag); for(const k in attrs) e.setAttribute(k,attrs[k]); if(text!=null) e.textContent=text; if(parent) parent.appendChild(e); return e; }
+function drawBoard(svg,bd){
+  const ROW=22, GAP=18, CW=186, WIRE=120, BW=150, TOP=44, M=8;
+  const xL=M, xBL=xL+CW+WIRE, xBR=xBL+BW, xR=xBR+WIRE, W=xR+CW+M;
+  function colH(list){ return list.reduce((h,c)=>h+(c.pins.length+1.6)*ROW+GAP,0)-GAP; }
+  const H=TOP+Math.max(colH(bd.left),colH(bd.right))+M*2;
+  svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.setAttribute("width",W); svg.setAttribute("height",H);
+  el("rect",{class:"bd",x:xBL,y:TOP-30,width:BW,height:H-TOP+22,rx:8},svg);
+  el("text",{class:"bd-title",x:xBL+BW/2,y:TOP-12,"text-anchor":"middle"},svg,"MEGA 2560");
+  el("text",{class:"note",x:xBL+BW/2,y:H-M-2,"text-anchor":"middle"},svg,bd.title.split("·")[1].trim());
+  function side(list,left){
+    let y=TOP;
+    list.forEach(c=>{
+      const g=el("g",{class:"comp","data-id":c.id},svg);
+      const h=(c.pins.length+1.6)*ROW, x=left?xL:xR;
+      el("rect",{class:"cp"+(c.dash?" dash":"")+(c.warn?" warnbox":""),x,y,width:CW,height:h,rx:6},g);
+      el("text",{class:"cp-name",x:x+10,y:y+16},g,c.name);
+      el("text",{class:"cp-sub",x:x+10,y:y+30},g,c.sub);
+      c.pins.forEach((p,i)=>{
+        const py=y+1.6*ROW+i*ROW+ROW/2;
+        const x1=left?xL+CW:xR, x2=left?xBL:xBR;
+        const ln=el("line",{class:"w "+p[2],x1,y1:py,x2,y2:py},g);
+        if(c.dash) ln.setAttribute("stroke-dasharray","5 4");
+        const fill=`var(--w-${WCOL[p[2]]})`;
+        el("circle",{class:"dot",cx:x1,cy:py,r:2.6,fill},g);
+        el("circle",{class:"dot",cx:x2,cy:py,r:2.6,fill},g);
+        el("text",{class:"pinlbl",x:left?xL+CW-8:xR+8,y:py+3.5,"text-anchor":left?"end":"start"},g,p[0]);
+        el("text",{class:"pinlbl bpin",x:left?xBL+8:xBR-8,y:py+3.5,"text-anchor":left?"start":"end"},g,p[1]);
+        if(p[3]) el("text",{class:"note",x:(x1+x2)/2,y:py-4,"text-anchor":"middle"},g,p[3]);
+      });
+      g.addEventListener("mouseenter",()=>focusComp(svg,g)); g.addEventListener("mouseleave",()=>focusComp(svg,null));
+      g.addEventListener("click",()=>focusComp(svg,g.classList.contains("hl")&&svg.classList.contains("focus")?null:g));
+      y+=h+GAP;
+    });
+  }
+  side(bd.left,true); side(bd.right,false);
+}
+function focusComp(svg,g){ svg.querySelectorAll(".comp").forEach(x=>x.classList.toggle("hl",x===g)); svg.classList.toggle("focus",!!g); }
+
+function drawSystem(svg){
+  const W=760,H=300; svg.setAttribute("viewBox",`0 0 ${W} ${H}`); svg.setAttribute("width",W); svg.setAttribute("height",H);
+  const box=(x,y,w,h,title,sub,cls,id)=>{ const g=el("g",{class:"comp","data-id":id},svg); el("rect",{class:cls||"cp",x,y,width:w,height:h,rx:8},g);
+    el("text",{class:cls==="bd"?"bd-title":"cp-name",x:x+12,y:y+22},g,title); if(sub) sub.split("\n").forEach((s,i)=>el("text",{class:"cp-sub",x:x+12,y:y+40+i*15},g,s)); return g; };
+  const ga=box(40,90,230,150,"보드 A · 판정/입력","RC522 · HX711 · DFPlayer\nLCD · 버튼 10 · 홀센서 · PIR\nUSB 전원","bd","sysA");
+  const gb=box(490,90,230,150,"보드 B · 구동/표시","서보 4 · 칸 LED 4 · RGB\n7세그 4자리 · 부저\nUSB 전원","bd","sysB");
+  const gp=box(490,14,230,52,"5V 3A 어댑터","서보 V+ 전용","cp","sysP");
+  const gl=el("g",{class:"comp","data-id":"sysL"},svg);
+  el("path",{class:"w uart",d:"M270 130 H490"},gl); el("text",{class:"pinlbl",x:380,y:124,"text-anchor":"middle"},gl,"TX1 18 → RX1 19");
+  el("path",{class:"w uart",d:"M490 160 H270"},gl); el("text",{class:"pinlbl",x:380,y:154,"text-anchor":"middle"},gl,"RX1 19 ← TX1 18");
+  el("path",{class:"w gnd",d:"M270 200 H490"},gl); el("text",{class:"pinlbl",x:380,y:194,"text-anchor":"middle"},gl,"GND 공통");
+  el("text",{class:"note",x:380,y:222,"text-anchor":"middle"},gl,"명령 → K 응답 (200ms 안에 없으면 1회 재전송)");
+  el("path",{class:"w ext",d:"M605 66 V90"},gp);
+  el("path",{class:"w gnd",d:"M720 40 H745 V270 H155 V240"},gp);
+  el("text",{class:"note",x:450,y:264,"text-anchor":"middle"},gp,"어댑터 GND ─ 보드 A·B GND 모두 연결");
+  [ga,gb,gp,gl].forEach(g=>{ g.addEventListener("mouseenter",()=>focusComp(svg,g)); g.addEventListener("mouseleave",()=>focusComp(svg,null)); });
+}
+
+/* ================================================================
+   코드 뷰
+   ================================================================ */
+const SRC={A:$("src-A").textContent.replace(/^\n/,""),B:$("src-B").textContent.replace(/^\n/,"")};
+const NAMES={A:"SORT_BoardA.ino",B:"SORT_BoardB.ino"};
+let codeSel="A";
+const KW=/^(?:void|bool|int|int8_t|int16_t|uint8_t|uint16_t|uint32_t|long|float|char|const|static|struct|enum|return|if|else|for|while|switch|case|break|default|true|false|nullptr|sizeof|size_t|byte|unsigned)$/;
+function highlight(src){
+  const re=/(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])')|(^[ \t]*#\w+)|(\b\d+(?:\.\d+)?[UuLl]*\b|\b0x[0-9A-Fa-f]+\b)|([A-Za-z_]\w*)/gm;
+  let out="",last=0,m;
+  while((m=re.exec(src))){ out+=esc(src.slice(last,m.index)); const t=esc(m[0]);
+    if(m[1]) out+=`<span class="tk-c">${t}</span>`; else if(m[2]) out+=`<span class="tk-s">${t}</span>`;
+    else if(m[3]) out+=`<span class="tk-p">${t}</span>`; else if(m[4]) out+=`<span class="tk-n">${t}</span>`;
+    else out+=KW.test(m[0])?`<span class="tk-k">${t}</span>`:t;
+    last=re.lastIndex; }
+  out+=esc(src.slice(last));
+  // 주석 span 이 여러 줄에 걸쳐도 줄 단위로 감싸기
+  const lines=out.split("\n"); let open=null; const res=[];
+  lines.forEach((ln,i)=>{ let pre=open?`<span class="${open}">`:""; const opens=(ln.match(/<span class="([^"]+)">/g)||[]).length, closes=(ln.match(/<\/span>/g)||[]).length;
+    let line=pre+ln; const bal=(open?1:0)+opens-closes;
+    if(bal>0){ const all=[...ln.matchAll(/<span class="([^"]+)">/g)]; open=all.length?all[all.length-1][1]:open; line+="</span>"; } else open=null;
+    res.push(`<span class="ln" data-n="${i+1}">${line||" "}</span>`); });
+  return res.join("");
+}
+function showCode(k){ codeSel=k; document.querySelectorAll("[data-code]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.code===k));
+  $("code-view").innerHTML=highlight(SRC[k]); $("code-meta").textContent=`${NAMES[k]} · ${SRC[k].split("\n").length}줄`; }
+document.querySelectorAll("[data-code]").forEach(b=>b.addEventListener("click",()=>showCode(b.dataset.code)));
+function toast(t){ $("code-toast").textContent=t; setTimeout(()=>{ if($("code-toast").textContent===t) $("code-toast").textContent=""; },3500); }
+$("code-copy").addEventListener("click",()=>{
+  const fallback=()=>{ const r=document.createRange(); r.selectNodeContents($("code-view")); const s=getSelection(); s.removeAllRanges(); s.addRange(r); toast("코드를 선택했습니다. Ctrl+C로 복사하세요."); };
+  try{ navigator.clipboard.writeText(SRC[codeSel]).then(()=>toast(NAMES[codeSel]+" 복사됨. Arduino IDE 새 스케치에 붙여 넣으세요."),fallback); }catch(e){ fallback(); }
+});
+$("code-dl").addEventListener("click",()=>{
+  try{ const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([SRC[codeSel]],{type:"text/plain"})); a.download=NAMES[codeSel]; document.body.appendChild(a); a.click(); a.remove();
+    toast(`${NAMES[codeSel]} 저장을 시도했습니다. 저장이 막힌 환경이면 ‘코드 복사’를 쓰세요. 폴더 이름은 파일 이름과 같아야 합니다.`); }
+  catch(e){ toast("이 화면에서는 파일 저장이 막혀 있습니다. ‘코드 복사’를 쓰세요."); }
+});
+
+/* ================================================================
+   시험표
+   ================================================================ */
+const TESTS=[
+ ["F1","PIR 감지 → 대기 해제","1m 안에서 접근하면 2초 안에 인사 음성","‘사람이 다가옴’ → LANG, 음성 041","C"],
+ ["F2","언어 선택 (4개국어)","언어 버튼으로 순환, 확인으로 확정, 마지막 언어 저장","메뉴로 언어 변경 → 확인 → 전원 껐다 켜기 후 유지","C"],
+ ["F3","사용자 카드 인식","1초 안에 누적 포인트 표시, 미등록 카드는 자동 등록 (최대 30명)","‘새 카드’ → EEPROM 표에 추가, MODE 화면 P: 표시","A"],
+ ["F4","교구 인식","13종 × 20회 인식률 100% (2cm 이내)","실물 시험 (시뮬레이터 해당 없음)","A"],
+ ["F5","준비 검사 – 비우기","물 100ml 병은 항상 경고, 빈 병은 항상 통과 (각 10회)","생수 페트병 + ‘물 100ml 담긴 채’ → Empty it!","A"],
+ ["F6","준비 검사 – 라벨","자석 라벨 부착 시 항상 경고, 떼면 항상 통과 (각 10회)","‘라벨 붙어 있음’ 켜기 → Remove label!","A"],
+ ["F7","준비 검사 – 헹굼·테이프","확인 버튼으로 통과","배달 용기·택배 상자 → 확인","A"],
+ ["F8","10초 제한","준비 검사·칸 선택 모두 10초 후 정답 안내 후 진행","아무것도 하지 않고 10초","A"],
+ ["F9","칸 선택·판정","정답: 뚜껑 열림 3초 / 오답: 경고음과 이유 / 무응답: 정답 칸 LED 깜빡임","정답·오답·무응답 각각 → 뚜껑·RGB·LED","B"],
+ ["F10","퀴즈 모드","5문제, 오답 가중 출제, 7세그 점수","퀴즈 선택 → 로그의 quiz: 목록, 7세그","D"],
+ ["F11","포인트 적립·제한","정답 20점, 오늘 60점 이후 적립 중단 안내","같은 사용자로 퀴즈 2회 → 오늘 60/60, LIMIT","A"],
+ ["F12","포인트 교환","100점 이상 + 10초 안에 관리자 카드 → 100점 차감 / 무응답 → 유지","누적 100점 → REWARD에서 관리자 카드","A"],
+ ["F13","일일 초기화","대기 중 관리자 카드 → 메뉴 → 전원 오늘 적립량 0","STANDBY에서 관리자 카드 → Daily reset","A"],
+ ["F14","보드 간 통신","명령 1,000회 전송 시 누락 0회 (재전송 포함)","‘UART 손실 25%’ 켜고 재전송·LINK ERROR 확인 / 실물은 T LINK1000","B"],
+ ["F15","자동 복귀","30초 무입력 시 대기, 뚜껑 닫힘","아무 단계에서 30초 방치 (10× 속도 추천)","D"],
+];
+let tState={}; try{ tState=JSON.parse(localStorage.getItem("sort-tests")||"{}"); }catch(e){ tState={}; }
+function renderTests(){
+  $("t-body").innerHTML=TESTS.map(t=>`<tr class="${tState[t[0]]?"done":""}"><td>${t[0]}</td><td>${t[1]}</td><td>${t[2]}</td><td class="hint">${t[3]}</td><td>${t[4]}</td><td><input type="checkbox" id="chk-${t[0]}" data-t="${t[0]}" ${tState[t[0]]?"checked":""} aria-label="${t[0]} 확인"></td></tr>`).join("");
+  const n=TESTS.filter(t=>tState[t[0]]).length; $("t-count").textContent=`${n} / ${TESTS.length} 합격`; $("t-bar").style.width=(n/TESTS.length*100)+"%";
+}
+$("t-body").addEventListener("change",e=>{ const k=e.target.dataset.t; if(!k) return; tState[k]=e.target.checked; try{ localStorage.setItem("sort-tests",JSON.stringify(tState)); }catch(err){} renderTests(); });
+
+/* ================================================================
+   보기 전환 (#sim #circuit #code #tests)
+   ================================================================ */
+const VIEWS=["sim","circuit","code","tests"];
+function currentView(){ const h=location.hash.slice(1); return VIEWS.includes(h)?h:"sim"; }
+function route(){ const v=currentView(); VIEWS.forEach(x=>{ $("view-"+x).hidden=x!==v; });
+  document.querySelectorAll("nav.tabs a").forEach(a=>{ if(a.dataset.view===v) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); }); }
+window.addEventListener("hashchange",route);
+
+/* ================================================================
+   시작
+   ================================================================ */
+bootB(); bootA(); presets();
+drawSystem($("sys-svg")); drawBoard($("a-svg"),BOARD_A); drawBoard($("b-svg"),BOARD_B);
+showCode("A"); renderTests(); route(); render();
+requestAnimationFrame(t=>{ last=t; requestAnimationFrame(frame); });
+window.SORT={press,tag:u=>{pendingTag=u;},setWeight,setLabel:v=>{inputs.label=v;},setPir:v=>{inputs.pir=v;},advance,get A(){return A;},get B(){return B;},get EE(){return EE;},setLossy:v=>{lossy=v;}};
+</script>
