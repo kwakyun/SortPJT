@@ -72,7 +72,8 @@ const uint8_t PIN_LCD_RS = 22, PIN_LCD_E = 23, PIN_LCD_D4 = 24, PIN_LCD_D5 = 25,
 // 버튼 10개 (INPUT_PULLUP, 누르면 LOW)
 //   0 MENU(언어/메뉴) 30, 1 OK 31, 2~5 칸1~4 32~35, 6~9 비닐·종이·유리·음식물 36~39
 const uint8_t PIN_BTN[10] = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
-const uint8_t PIN_HALL = 40;      // A3144 : 자석(라벨) 있으면 LOW
+const uint8_t PIN_HALL = 40;      // Gravity 디지털 홀센서 SEN0185 (전극성: 자석 극 무관) : 자석(라벨) 있으면 LOW
+                                  // 실물이 반대로 나오면(T HALL로 확인) labelPresent()의 LOW를 HIGH로 바꾼다
 const uint8_t PIN_PIR  = 41;      // HC-SR501 : 감지 시 HIGH
 const uint8_t PIN_SEED = A15;     // 미연결 (난수 시드)
 // 확장: 구리 전극 42, 투과 LED 43, CdS A0, 초음파 44·45 (이 버전에서는 사용 안 함)
@@ -1047,10 +1048,18 @@ void setup() {
   }
   Serial.print(F("[A] HX711 ")); Serial.println(hasScale ? F("ok") : F("NOT FOUND"));
 
-  // DFPlayer
+  // DFPlayer (실제 구매: 호환 모듈 KE0092)
+  // 호환 모듈은 ACK 응답을 보내지 않는 경우가 있어, 실패하면 ACK 없이 한 번 더 시작한다.
+  // ACK 없이 시작하면 연결 여부를 확인할 수 없으므로, 소리가 안 나면 배선과 SD 카드를 먼저 확인한다.
+  bool dfNoAck = false;
   hasAudio = dfp.begin(Serial2, true, true);
+  if (!hasAudio) {
+    delay(500);
+    hasAudio = dfp.begin(Serial2, false, true);
+    dfNoAck = hasAudio;
+  }
   if (hasAudio) dfp.volume(DF_VOLUME);
-  Serial.print(F("[A] DFPlayer ")); Serial.println(hasAudio ? F("ok") : F("NOT FOUND (check SD / wiring)"));
+  Serial.print(F("[A] DFPlayer ")); Serial.println(hasAudio ? (dfNoAck ? F("ok (no-ACK mode)") : F("ok")) : F("NOT FOUND (check SD / wiring)"));
 
   // 관리자 카드 등록 : 전원을 켤 때 MENU + OK 동시에 누름
   if (digitalRead(PIN_BTN[BTN_MENU]) == LOW && digitalRead(PIN_BTN[BTN_OK]) == LOW) {

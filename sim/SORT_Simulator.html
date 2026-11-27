@@ -456,7 +456,8 @@ const uint8_t PIN_LCD_RS = 22, PIN_LCD_E = 23, PIN_LCD_D4 = 24, PIN_LCD_D5 = 25,
 // 버튼 10개 (INPUT_PULLUP, 누르면 LOW)
 //   0 MENU(언어/메뉴) 30, 1 OK 31, 2~5 칸1~4 32~35, 6~9 비닐·종이·유리·음식물 36~39
 const uint8_t PIN_BTN[10] = {30, 31, 32, 33, 34, 35, 36, 37, 38, 39};
-const uint8_t PIN_HALL = 40;      // A3144 : 자석(라벨) 있으면 LOW
+const uint8_t PIN_HALL = 40;      // Gravity 디지털 홀센서 SEN0185 (전극성: 자석 극 무관) : 자석(라벨) 있으면 LOW
+                                  // 실물이 반대로 나오면(T HALL로 확인) labelPresent()의 LOW를 HIGH로 바꾼다
 const uint8_t PIN_PIR  = 41;      // HC-SR501 : 감지 시 HIGH
 const uint8_t PIN_SEED = A15;     // 미연결 (난수 시드)
 // 확장: 구리 전극 42, 투과 LED 43, CdS A0, 초음파 44·45 (이 버전에서는 사용 안 함)
@@ -1431,10 +1432,18 @@ void setup() {
   }
   Serial.print(F("[A] HX711 ")); Serial.println(hasScale ? F("ok") : F("NOT FOUND"));
 
-  // DFPlayer
+  // DFPlayer (실제 구매: 호환 모듈 KE0092)
+  // 호환 모듈은 ACK 응답을 보내지 않는 경우가 있어, 실패하면 ACK 없이 한 번 더 시작한다.
+  // ACK 없이 시작하면 연결 여부를 확인할 수 없으므로, 소리가 안 나면 배선과 SD 카드를 먼저 확인한다.
+  bool dfNoAck = false;
   hasAudio = dfp.begin(Serial2, true, true);
+  if (!hasAudio) {
+    delay(500);
+    hasAudio = dfp.begin(Serial2, false, true);
+    dfNoAck = hasAudio;
+  }
   if (hasAudio) dfp.volume(DF_VOLUME);
-  Serial.print(F("[A] DFPlayer ")); Serial.println(hasAudio ? F("ok") : F("NOT FOUND (check SD / wiring)"));
+  Serial.print(F("[A] DFPlayer ")); Serial.println(hasAudio ? (dfNoAck ? F("ok (no-ACK mode)") : F("ok")) : F("NOT FOUND (check SD / wiring)"));
 
   // 관리자 카드 등록 : 전원을 켤 때 MENU + OK 동시에 누름
   if (digitalRead(PIN_BTN[BTN_MENU]) == LOW && digitalRead(PIN_BTN[BTN_OK]) == LOW) {
@@ -2336,21 +2345,21 @@ function renderEE(){
 // [부품 핀, 보드 핀, 선 종류, 메모]
 const BOARD_A={title:"Arduino Mega 2560 · 보드 A",
  left:[
-  {id:"rc522",name:"RFID RC522",sub:"SPI · 3.3V 전용",warn:1,pins:[["SDA(SS)","D53","sig"],["SCK","D52","sig"],["MOSI","D51","sig"],["MISO","D50","sig"],["RST","D49","sig"],["3.3V","3.3V","v33","3.3V!"],["GND","GND","gnd"]]},
-  {id:"hx711",name:"HX711 + 로드셀 1kg",sub:"E+ E- A+ A- ↔ 로드셀 4선",pins:[["DT","D3","sig"],["SCK","D4","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
-  {id:"dfp",name:"DFPlayer Mini",sub:"SPK1·SPK2 → 스피커 3W 8Ω",pins:[["RX","TX2 D16","sig","1kΩ"],["TX","RX2 D17","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"rc522",name:"RFID RC522 (SZH-EK040)",sub:"SPI · 3.3V 전용 · 헤더핀 납땜 확인",warn:1,pins:[["SDA(SS)","D53","sig"],["SCK","D52","sig"],["MOSI","D51","sig"],["MISO","D50","sig"],["RST","D49","sig"],["3.3V","3.3V","v33","3.3V!"],["GND","GND","gnd"]]},
+  {id:"hx711",name:"HX711 + 로드셀 1kg (VLT-LCS002)",sub:"E+ E- A+ A- ↔ 로드셀 4선",pins:[["DT","D3","sig"],["SCK","D4","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"dfp",name:"MP3 모듈 KE0092 (DFPlayer 호환)",sub:"SPK1·SPK2 → 스피커 3W 8Ω",pins:[["RX","TX2 D16","sig","1kΩ"],["TX","RX2 D17","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
   {id:"linkA",name:"→ 보드 B",sub:"UART 9600bps",pins:[["B RX1(19)","TX1 D18","uart"],["B TX1(18)","RX1 D19","uart"],["B GND","GND","gnd","공통"]]},
  ],
  right:[
   {id:"lcd",name:"16×2 Text LCD",sub:"4비트 · RW=GND · V0=가변저항",pins:[["RS","D22","sig"],["E","D23","sig"],["D4","D24","sig"],["D5","D25","sig"],["D6","D26","sig"],["D7","D27","sig"],["VDD·A","5V","v5","A:220Ω"],["VSS·RW·K","GND","gnd"]]},
   {id:"btn",name:"버튼 10개",sub:"INPUT_PULLUP · 다른 쪽은 GND",pins:[["언어/메뉴","D30","sig"],["확인","D31","sig"],["칸1 투명페트","D32","sig"],["칸2 플라스틱","D33","sig"],["칸3 캔","D34","sig"],["칸4 일반","D35","sig"],["비닐","D36","sig"],["종이","D37","sig"],["유리","D38","sig"],["음식물","D39","sig"],["공통","GND","gnd"]]},
-  {id:"hall",name:"홀센서 A3144",sub:"라벨 자석: S극이 센서 쪽",pins:[["OUT","D40","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
+  {id:"hall",name:"홀센서 Gravity SEN0185",sub:"전극성: 자석 극 무관 · 커넥터 순서 GND·VCC·Signal",pins:[["Signal","D40","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
   {id:"pir",name:"PIR HC-SR501",sub:"감지 시 HIGH",pins:[["OUT","D41","sig"],["VCC","5V","v5"],["GND","GND","gnd"]]},
  ]};
 const BOARD_B={title:"Arduino Mega 2560 · 보드 B",
  left:[
   {id:"servo",name:"SG-90 서보 ×4",sub:"뚜껑 칸1~4 · V+는 외부 5V",pins:[["서보1 신호","D5","sig"],["서보2 신호","D6","sig"],["서보3 신호","D7","sig"],["서보4 신호","D8","sig"],["V+ (4개)","외부 5V","ext","3A 어댑터"],["GND (4개)","GND","gnd","공통"]]},
-  {id:"pwr",name:"5V 3A 어댑터",sub:"DC 배럴잭 터미널",pins:[["+5V","서보 V+","ext"],["GND","GND","gnd","보드A·B와 공통"]]},
+  {id:"pwr",name:"5V 3A 어댑터",sub:"DC 배럴잭 브레이크아웃보드 (VCC·GND 핀 → 점퍼선)",pins:[["+5V","서보 V+","ext"],["GND","GND","gnd","보드A·B와 공통"]]},
   {id:"linkB",name:"→ 보드 A",sub:"UART 9600bps",pins:[["A RX1(19)","TX1 D18","uart"],["A TX1(18)","RX1 D19","uart"],["A GND","GND","gnd","공통"]]},
   {id:"l293",name:"L293D (E1 확장)",sub:"봉투 배출기 DC모터",dash:1,pins:[["EN1","D11","sig"],["IN1","D26","sig"],["IN2","D27","sig"],["VCC2(모터)","외부 5V","ext"],["GND","GND","gnd"]]},
  ],
