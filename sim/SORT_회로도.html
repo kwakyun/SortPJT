@@ -67,7 +67,7 @@ footer{max-width:1400px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
     <div class="legend" id="legA"></div>
     <div class="notes">
       <div class="note"><b>A1 풀(60열)</b> 센서·모듈 · <b>A2 하프</b> LCD + 가변저항 · <b>A3 하프</b> 버튼 10개(앞면 패널). A2 전원은 A1 아래 레일에서 점퍼 2개로 넘겨받고, A3 GND는 메가 GND에서 직접 받습니다.</div>
-      <div class="note"><b>RC522는 3.3V 전용</b> · 3.3V 핀은 메가 3V3에 직접 연결하고 5V 레일에 꽂지 않습니다. SZH-EK040은 헤더핀 납땜이 필요할 수 있습니다.</div>
+      <div class="note"><b>RC522는 3.3V 전용</b> · 전원은 메가 3V3에 직접. 메가 디지털 핀은 HIGH가 5V라서 SS·SCK·MOSI·RST 4선은 <b>1kΩ 직렬 + 2kΩ→GND 분압</b>으로 약 3.3V로 낮춥니다(A1 38~52열). MISO는 직결. SZH-EK040은 헤더핀 납땜이 필요할 수 있습니다.</div>
       <div class="note"><b>MP3 모듈 RX에 1kΩ</b> · 메가 TX2(D16) → 1kΩ → 모듈 RX. 스피커는 SPK1·SPK2에 직접 연결합니다.</div>
       <div class="note"><b>버튼 10개는 INPUT_PULLUP</b> · 한쪽 다리는 메가 핀, 반대쪽 다리는 위쪽 GND 레일. 눌리면 LOW.</div>
       <div class="note"><b>홀센서 SEN0185</b> · 커넥터 순서 GND·VCC·Signal. 전극성이라 자석 극 방향은 상관없습니다.</div>
@@ -83,7 +83,7 @@ footer{max-width:1400px;margin:0 auto;padding:0 16px 30px;color:var(--muted);fon
       <div class="note"><b>B1 위쪽 + 레일은 외부 5V 전용</b> · 5V 3A 어댑터 → 배럴잭 브레이크아웃 → 위쪽 + 레일 → 서보 4개 V+. 메가 5V와 절대 연결하지 않습니다.</div>
       <div class="note"><b>GND는 모두 공통</b> · B1의 위·아래 − 레일을 29열 점퍼로 묶어 어댑터 GND와 메가 GND를 공통으로 만들고, B2는 메가의 다른 GND 핀에서 받습니다.</div>
       <div class="note"><b>RGB LED는 공통 양극</b> · 긴 다리(COM)는 아래쪽 + 레일(메가 5V), R·G·B는 220Ω을 거쳐 D2·D3·D4. LOW일 때 켜집니다.</div>
-      <div class="note"><b>7세그 저항</b> · 세그먼트 a~dp 8개 선에 220Ω, 자리 선택 D1~D4에는 저항 없음. 핀 배치는 5461AS 기준이니 실물 데이터시트를 확인하세요.</div>
+      <div class="note"><b>7세그 저항 1kΩ</b> · 세그먼트 a~dp 8개 선에 1kΩ, 자리 선택 D1~D4에는 저항 없음. 220Ω이면 한 자리가 다 켜질 때 자리 핀 하나에 약 100mA가 몰려 메가 핀 한계(40mA)를 넘습니다. 1kΩ면 최대 약 24mA. 핀 배치는 5461AS 기준이니 실물 데이터시트를 확인하세요.</div>
     </div>
     <h2>보드 B 연결표</h2>
     <div class="tablewrap"><table id="tblB"></table></div>
@@ -163,10 +163,15 @@ function groupLabel(id, c1, c2, t) {
   const x = (X(id, c1) + X(id, c2)) / 2, y = BD[id].y + 318, w = t.length * 6.6 + 14;
   return `<rect x="${x - w / 2}" y="${y - 11}" width="${w}" height="16" rx="4" fill="#0b1220" stroke="#22324a"/>` + txt(x, y + 1, t, { size: 10, fill: '#a9bdd4', w: 600 });
 }
-function resistorGlyph(x, y, val) {
-  const k = val === '1kΩ';
-  return `<g><rect x="${x - 4.5}" y="${y - 11}" width="9" height="22" rx="3.5" fill="#e3c99a" stroke="#6b5530" stroke-width=".8"/>` +
-    `<rect x="${x - 4.5}" y="${y - 6}" width="9" height="2.2" fill="${k ? '#6b3a1e' : '#c0392b'}"/><rect x="${x - 4.5}" y="${y - 1}" width="9" height="2.2" fill="${k ? '#222' : '#c0392b'}"/><rect x="${x - 4.5}" y="${y + 4}" width="9" height="2.2" fill="${k ? '#c0392b' : '#6b3a1e'}"/></g>`;
+const BANDS = { '220Ω': ['#c0392b', '#c0392b', '#6b3a1e'], '1kΩ': ['#6b3a1e', '#222', '#c0392b'], '2kΩ': ['#c0392b', '#222', '#c0392b'] };
+function resistorGlyph(x, y, val, horiz) {
+  const b = BANDS[val] || BANDS['220Ω'];
+  const g = `<rect x="-4.5" y="-11" width="9" height="22" rx="3.5" fill="#e3c99a" stroke="#6b5530" stroke-width=".8"/>` + b.map((c, i) => `<rect x="-4.5" y="${-6 + i * 5}" width="9" height="2.2" fill="${c}"/>`).join('');
+  return `<g transform="translate(${x} ${y})${horiz ? ' rotate(90)' : ''}">${g}</g>`;
+}
+function hres(id, c1, c2, r, val) {
+  const x1 = X(id, c1), x2 = X(id, c2), y = Y(id, r);
+  return `<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="#8a929c" stroke-width="1.8"/><rect x="${x1 - 2.5}" y="${y - 2.5}" width="5" height="5" fill="#111"/><rect x="${x2 - 2.5}" y="${y - 2.5}" width="5" height="5" fill="#111"/>` + resistorGlyph((x1 + x2) / 2, y, val, true);
 }
 function jumper(id, c, r1, r2, color, res) {
   const x = X(id, c), y1 = Y(id, r1), y2 = Y(id, r2);
@@ -212,6 +217,7 @@ function render(cfg) {
   });
   cfg.jumpers.forEach(([id, c, r1, r2]) => { mark(id, c, r1); mark(id, c, r2); });
   (cfg.extraUsed || []).forEach(m => mark(...m));
+  (cfg.hres || []).forEach(([id, c1, c2, r]) => { mark(id, c1, r); mark(id, c2, r); });
 
   const up = cfg.wires.filter(w => w.pin && !w.down).map(w => (w.sortX = w.dx + (w.hook ? 8 : 0), w)).sort((a, b) => a.sortX - b.sortX || b.dy - a.dy);
   const down = cfg.wires.filter(w => w.pin && w.down).sort((a, b) => b.dx - a.dx);
@@ -238,6 +244,7 @@ function render(cfg) {
       `<path class="core" d="${d}" fill="none" stroke="${w.color}" stroke-width="3.2" stroke-linecap="round"/></g>`;
   });
   s += cfg.jumpers.map(([id, c, r1, r2, col, , res]) => jumper(id, c, r1, r2, col, res)).join('');
+  s += (cfg.hres || []).map(([id, c1, c2, r, val]) => hres(id, c1, c2, r, val)).join('');
   s += `<g filter="url(#sh-${cfg.svg})">${cfg.parts()}</g>`;
   s += cfg.labels.map(([id, a, b, t]) => groupLabel(id, a, b, t)).join('');
   s += mega(MX, MY, megaW.map(w => ({ y: w.ty, pin: w.pin, fn: w.fn })), cfg.megaTitle, cfg.megaSub);
@@ -246,7 +253,8 @@ function render(cfg) {
 
   document.getElementById(cfg.table).innerHTML = '<thead><tr><th>아두이노 핀</th><th>연결 대상</th><th>브레드보드 위치</th><th>비고</th></tr></thead><tbody>' +
     cfg.wires.map(w => `<tr data-id="${w.id}"><td><span class="sw" style="background:${w.color}"></span>${w.pin ? `<code>${esc(w.pin)}</code>` : '—'}</td><td>${esc(w.target)}</td><td>${esc(w.pos || '')}</td><td>${esc(w.note || '')}</td></tr>`).join('') +
-    cfg.jumpers.map(([id, c, r1, r2, col, t, res]) => `<tr><td><span class="sw" style="background:${col}"></span>점퍼</td><td>${esc(t)}</td><td>${esc(holeName(id, c, r1))} → ${esc(RAILN[r2] ? RAILN[r2] + ' 레일' : r2 + c)}</td><td>${res ? res + ' 직렬' : ''}</td></tr>`).join('') + '</tbody>';
+    cfg.jumpers.map(([id, c, r1, r2, col, t, res]) => `<tr><td><span class="sw" style="background:${col}"></span>점퍼</td><td>${esc(t)}</td><td>${esc(holeName(id, c, r1))} → ${esc(RAILN[r2] ? RAILN[r2] + ' 레일' : r2 + c)}</td><td>${res || ''}</td></tr>`).join('') +
+    (cfg.hres || []).map(([id, c1, c2, r, val, t]) => `<tr><td><span class="sw" style="background:#e3c99a"></span>저항</td><td>${esc(t)}</td><td>${esc(holeName(id, c1, r))} ↔ ${r}${c2}</td><td>${val}</td></tr>`).join('') + '</tbody>';
   document.getElementById(cfg.legend).innerHTML = cfg.legendItems.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('') +
     '<span><i style="background:#e3c99a;height:8px"></i>직렬 저항 (값은 표 참고)</span><span><i style="background:#ffd34d;height:6px;width:6px"></i>사용 중인 구멍</span>';
 }
@@ -268,8 +276,10 @@ const A = { svg: 'svgA', table: 'tblA', legend: 'legA', vb: [1900, 1425], megaTi
   add({ pin: 'D4', fn: 'HX711 SCK', to: ['A1', 21, 'a'], color: '#3d9fb8', target: 'HX711 · SCK', tip: 'D4 → HX711 SCK' });
   add({ pin: 'D16', fn: 'TX2 → MP3 RX', to: ['A1', 29, 'a'], color: C.uart2, res: '1kΩ', target: 'MP3 KE0092 · RX', note: '1kΩ 직렬', tip: 'TX2(D16) → 1kΩ → MP3 모듈 RX' });
   add({ pin: 'D17', fn: 'RX2 ← MP3 TX', to: ['A1', 30, 'a'], color: '#24879a', target: 'MP3 KE0092 · TX', tip: 'RX2(D17) ← MP3 모듈 TX' });
-  [['D53', 'SDA(SS)', 43, C.spi], ['D52', 'SCK', 44, C.spi2], ['D51', 'MOSI', 45, C.spi], ['D50', 'MISO', 46, C.spi2], ['D49', 'RST', 49, '#8aa4ff']]
-    .forEach(([p, l, c, col]) => add({ pin: p, fn: 'RC522 ' + l, to: ['A1', c, 'a'], color: col, target: 'RC522 · ' + l, tip: `${p} ↔ RC522 ${l}` }));
+  // RC522 입력은 3.3V 기준: 메가 출력(HIGH=5V) 4선은 1kΩ 직렬 + 2kΩ→GND 분압으로 약 3.3V
+  [['D53', 'SDA(SS)', 38, 43, C.spi], ['D52', 'SCK', 39, 44, C.spi2], ['D51', 'MOSI', 40, 45, C.spi], ['D49', 'RST', 52, 49, '#8aa4ff']]
+    .forEach(([p, l, land, c, col]) => add({ pin: p, fn: 'RC522 ' + l, to: ['A1', land, 'a'], color: col, target: `RC522 · ${l} (분압 경유)`, note: `1kΩ(${land}→${c}열) + 2kΩ→GND · 약 3.3V`, tip: `${p} → 1kΩ → RC522 ${l} (2kΩ로 GND 분압, 5V→약 3.3V)` }));
+  add({ pin: 'D50', fn: 'RC522 MISO', to: ['A1', 46, 'a'], color: C.spi2, target: 'RC522 · MISO', note: 'RC522 출력(3.3V)이라 직결', tip: 'D50 ← RC522 MISO (분압 없음)' });
   add({ pin: '3V3', fn: 'RC522 3.3V', to: ['A1', 50, 'a'], color: C.v33, target: 'RC522 · 3.3V', note: '5V 연결 금지', tip: '메가 3V3 → RC522 3.3V (5V 금지)' });
   [['D22', 'RS', 11], ['D23', 'E', 13], ['D24', 'D4', 18], ['D25', 'D5', 19], ['D26', 'D6', 20], ['D27', 'D7', 21]]
     .forEach(([p, l, c]) => add({ pin: p, fn: 'LCD ' + l, to: ['A2', c, 'a'], color: C.lcd, target: '16×2 LCD · ' + l, tip: `${p} → LCD ${l}` }));
@@ -296,17 +306,21 @@ const A = { svg: 'svgA', table: 'tblA', legend: 'legA', vb: [1900, 1425], megaTi
     ['A1', 19, 'a', 'bm', C.gnd, 'HX711 GND → GND'], ['A1', 22, 'a', 'bp', C.v5, 'HX711 VCC → 5V'],
     ['A1', 28, 'a', 'bp', C.v5, 'MP3 VCC → 5V'], ['A1', 34, 'a', 'bm', C.gnd, 'MP3 GND → GND'],
     ['A1', 48, 'a', 'bm', C.gnd, 'RC522 GND → GND'],
+    ['A1', 43, 'a', 'bm', C.gnd, 'RC522 SS 분압 → GND', '2kΩ'], ['A1', 44, 'a', 'bm', C.gnd, 'RC522 SCK 분압 → GND', '2kΩ'],
+    ['A1', 45, 'a', 'bm', C.gnd, 'RC522 MOSI 분압 → GND', '2kΩ'], ['A1', 49, 'a', 'bm', C.gnd, 'RC522 RST 분압 → GND', '2kΩ'],
     ['A2', 2, 'a', 'bp', C.v5, '가변저항 한쪽 끝 → 5V'], ['A2', 4, 'a', 'bm', C.gnd, '가변저항 다른 끝 → GND'],
     ['A2', 8, 'a', 'bm', C.gnd, 'LCD VSS → GND'], ['A2', 9, 'a', 'bp', C.v5, 'LCD VDD → 5V'], ['A2', 12, 'a', 'bm', C.gnd, 'LCD RW → GND'],
     ['A2', 22, 'a', 'bp', C.v5, 'LCD A(백라이트 +) → 5V', '220Ω'], ['A2', 23, 'a', 'bm', C.gnd, 'LCD K(백라이트 −) → GND'],
     ...BTN.map((n, k) => ['A3', 2 + 3 * k, 'a', 'bm', C.gnd, `버튼 ${k + 1} 반대 다리 → GND`]),
     ['A3', 1, 'tm', 'bm', C.gnd, 'A3 위 GND ↔ 아래 GND']
   ];
+  A.hres = [['A1', 38, 43, 'd', '1kΩ', 'RC522 SS 직렬 저항 (D53 → SS)'], ['A1', 39, 44, 'c', '1kΩ', 'RC522 SCK 직렬 저항 (D52 → SCK)'],
+    ['A1', 40, 45, 'b', '1kΩ', 'RC522 MOSI 직렬 저항 (D51 → MOSI)'], ['A1', 52, 49, 'c', '1kΩ', 'RC522 RST 직렬 저항 (D49 → RST)']];
   A.extraUsed = [...[4, 5, 6, 11, 12, 13, 19, 20, 21, 22, 43, 44, 45, 46, 47, 48, 49, 50].map(c => ['A1', c, 'e']),
     ...[28, 29, 30, 31, 32, 33, 34, 35].flatMap(c => [['A1', c, 'e'], ['A1', c, 'f']]),
     ['A2', 2, 'd'], ['A2', 3, 'd'], ['A2', 4, 'd'], ...Array.from({ length: 16 }, (_, i) => ['A2', 8 + i, 'e']),
     ...BTN.flatMap((n, k) => [['A3', 2 + 3 * k, 'e'], ['A3', 3 + 3 * k, 'f']])];
-  A.labels = [['A1', 4, 6, 'PIR · D41'], ['A1', 11, 13, '홀센서 · D40'], ['A1', 19, 22, 'HX711 · D3/D4'], ['A1', 28, 35, 'MP3 KE0092 · D16/D17'], ['A1', 43, 50, 'RC522 · D49~D53 · 3V3'],
+  A.labels = [['A1', 4, 6, 'PIR · D41'], ['A1', 11, 13, '홀센서 · D40'], ['A1', 19, 22, 'HX711 · D3/D4'], ['A1', 28, 35, 'MP3 KE0092 · D16/D17'], ['A1', 38, 52, 'RC522 + 분압 1kΩ/2kΩ · D49~D53 · 3V3'],
     ['A2', 2, 4, '10kΩ'], ['A2', 8, 23, 'LCD · D22~D27'], ['A3', 2, 30, '버튼 10개 · D30~D39 (INPUT_PULLUP)']];
   A.legendItems = [[C.v5, '5V'], [C.v33, '3.3V'], [C.gnd, 'GND'], [C.spi, 'SPI (RC522)'], [C.hx, 'HX711'], [C.uart2, 'UART2 (MP3)'], [C.uart, 'UART1 (보드 B)'], [C.lcd, 'LCD'], [C.btn, '버튼'], [C.sig, '센서 신호']];
   A.parts = function () {
@@ -388,7 +402,7 @@ const B = { svg: 'svgB', table: 'tblB', legend: 'legB', vb: [1900, 1130], megaTi
     add({ pin: p, fn: 'RGB ' + l, to: ['B2', c, 'a'], color: col, res: '220Ω', target: 'RGB LED · ' + l, note: '공통 양극 · LOW=켜짐', tip: `${p}(PWM) → 220Ω → RGB ${l}` }));
   const segBottom = [[20, 'e', 'D34'], [21, 'd', 'D33'], [22, 'dp', 'D37'], [23, 'c', 'D32'], [24, 'g', 'D36'], [25, 'DIG4', 'D41']];
   const segTop = [[25, 'b', 'D31'], [24, 'DIG3', 'D40'], [23, 'DIG2', 'D39'], [22, 'f', 'D35'], [21, 'a', 'D30'], [20, 'DIG1', 'D38']];
-  const seg = (c, l, p, top) => { const dig = l.startsWith('DIG'); add({ pin: p, fn: '7세그 ' + l, to: ['B2', c, top ? 'j' : 'a'], hook: top, resOff: top ? 26 : 0, color: dig ? C.dig : C.seg, res: dig ? null : '220Ω', target: '4자리 7세그 · ' + l, note: dig ? '자리 선택 · 저항 없음' : '세그먼트 · 220Ω', tip: `${p} → 7세그 ${l}${dig ? '' : ' (220Ω)'}` }); };
+  const seg = (c, l, p, top) => { const dig = l.startsWith('DIG'); add({ pin: p, fn: '7세그 ' + l, to: ['B2', c, top ? 'j' : 'a'], hook: top, resOff: top ? 26 : 0, color: dig ? C.dig : C.seg, res: dig ? null : '1kΩ', target: '4자리 7세그 · ' + l, note: dig ? '자리 선택 · 저항 없음' : '세그먼트 · 1kΩ', tip: `${p} → 7세그 ${l}${dig ? '' : ' (1kΩ)'}` }); };
   segBottom.forEach(([c, l, p]) => seg(c, l, p, false)); segTop.forEach(([c, l, p]) => seg(c, l, p, true));
   add({ pin: 'D12', fn: '부저 +', to: ['B2', 27, 'a'], color: C.buz, target: '부저 · (+)', note: 'tone()', tip: 'D12 → 부저 (+)' });
   const UX = 1420, UY = 1040;
